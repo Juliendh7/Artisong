@@ -9,7 +9,7 @@ import oldSearch from '../api/search.js';
 import oldResolve from '../api/resolve.js';
 
 const id='00000000-0000-4000-8000-000000000071';
-const base='https://audit-test.supabase.co';
+const base='https://audittest.supabase.co';
 const proof='a'.repeat(64), music='mock-music-key', refresh='mock-refresh-token';
 const jwt='eyJhbGciOiJub25lIn0.'+Buffer.from(JSON.stringify({exp:Math.floor(Date.now()/1000)+3600,sub:id})).toString('base64url')+'.mocksignature';
 const cookie='__Host-artisong-access='+jwt+'; __Host-artisong-refresh='+refresh;
