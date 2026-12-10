@@ -46,5 +46,6 @@
         }
       ]
     }
-  ]
+  ],
+  "buildCommand": "node --test tests/security.test.js"
 }
