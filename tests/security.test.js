@@ -18,7 +18,7 @@ function request(body,headers={},method='POST'){return {method,body,headers:{hos
 function response(){return {statusCode:200,headers:{},payload:null,setHeader(k,v){this.headers[k.toLowerCase()]=v},status(n){this.statusCode=n;return this},json(x){this.payload=x;return this},end(){return this}}}
 function json(x,status=200){return new Response(JSON.stringify(x),{status,headers:{'content-type':'application/json'}})}
 async function call(fn,body,headers={},method='POST'){const r=response();await fn(request(body,headers,method),r);return r}
-function mock(t,fn){t.mock.method(globalThis,'fetch',fn)}
+function mock(t,fn){return t.mock.method(globalThis,'fetch',fn)}
 process.env.ARTISONG_SUPABASE_URL=base;
 process.env.ARTISONG_SUPABASE_PUBLISHABLE_KEY='sb_publishable_fake_test_key';
 process.env.ARTISONG_SERVER_PROOF=proof;
