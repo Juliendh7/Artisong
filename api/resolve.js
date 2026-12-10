@@ -1,3 +1,2 @@
-import {handler,fail,json,verifyId,safeLinks} from '../lib/music.js';
-let last=0;
-export default handler(async p=>{const id=verifyId(p.get('id'));const key=process.env.MUSICLINK_API_KEY?.trim();if(!key)throw fail(503,'Clé MusicLink à configurer dans Vercel.');if(Date.now()-last<6100)throw fail(429,'Patiente quelques secondes avant une nouvelle résolution.');last=Date.now();const u=new URL('https://api.musiclink.one/v2/resolve');u.search=new URLSearchParams({q:id,platform:'apple_music',type:'track'});const d=await json(u,{headers:{Authorization:`Bearer ${key}`}},30000);const item=d.success&&Array.isArray(d.data)&&d.data.find(x=>x.type==='track');if(!item?.title||!item?.artist)throw fail(404,'Enregistrement incomplet ou introuvable.');return {title:item.title,artist:item.artist,isrc:item.isrc||null,links:safeLinks(item.platforms)}});
+// Legacy prototype endpoint retired; current clients use authenticated /api/v04-music.
+export default function(req,res){res.setHeader('Cache-Control','no-store');return res.status(410).json({error:'Cette API a été remplacée par la version actuelle d’Artisong.'});}
