@@ -1,2 +1,1 @@
-export const url="https://lhdbcfjydqazkbugdyhl.supabase.co";
-export const key="sb_publishable_4VWJDKEk-bzpTEAavxbdHw_GyBVPDTN";
+// Supabase configuration is now server-side. This legacy asset intentionally exports no credentials.

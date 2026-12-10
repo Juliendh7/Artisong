@@ -1,0 +1,63 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {execFileSync} from 'node:child_process';
+import {readFileSync} from 'node:fs';
+import session from '../api/session.js';
+import resolve from '../api/v04-music.js';
+import cover from '../api/v05-cover.js';
+import oldSearch from '../api/search.js';
+import oldResolve from '../api/resolve.js';
+
+const id='00000000-0000-4000-8000-000000000071';
+const base='https://audittest.supabase.co';
+const proof='a'.repeat(64), music='mock-music-key', refresh='mock-refresh-token';
+const jwt='eyJhbGciOiJub25lIn0.'+Buffer.from(JSON.stringify({exp:Math.floor(Date.now()/1000)+3600,sub:id})).toString('base64url')+'.mocksignature';
+const cookie='__Host-artisong-access='+jwt+'; __Host-artisong-refresh='+refresh;
+const host='artisong-test.vercel.app';
+function request(body,headers={},method='POST'){return {method,body,headers:{host,origin:'https://'+host,'sec-fetch-site':'same-origin','content-type':'application/json',...headers}}}
+function response(){return {statusCode:200,headers:{},payload:null,setHeader(k,v){this.headers[k.toLowerCase()]=v},status(n){this.statusCode=n;return this},json(x){this.payload=x;return this},end(){return this}}}
+function json(x,status=200){return new Response(JSON.stringify(x),{status,headers:{'content-type':'application/json'}})}
+async function call(fn,body,headers={},method='POST'){const r=response();await fn(request(body,headers,method),r);return r}
+function mock(t,fn){return t.mock.method(globalThis,'fetch',fn)}
+process.env.ARTISONG_SUPABASE_URL=base;
+process.env.ARTISONG_SUPABASE_PUBLISHABLE_KEY='sb_publishable_fake_test_key';
+process.env.ARTISONG_SERVER_PROOF=proof;
+process.env.MUSICLINK_API_KEY=music;
+
+test('syntax and frontend credential boundaries',()=>{for(const f of ['public/v04-app.js','public/pwa.js','public/sw.js','api/session.js','api/v04-music.js','api/v05-cover.js','api/search.js','api/resolve.js','lib/music.js','lib/supabase.js'])execFileSync(process.execPath,['--check',f]);for(const f of ['public/v04-config.js','public/v04-app.js'])assert.doesNotMatch(readFileSync(f,'utf8'),/sb_(?:publishable|secret)_[A-Za-z0-9_-]{12,}|localStorage\.setItem\(storage/);const v=JSON.parse(readFileSync('vercel.json','utf8'));assert.match(JSON.stringify(v.headers),/frame-ancestors 'none'/);assert.match(JSON.stringify(v.headers),/connect-src 'self';/)});
+test('cross-origin calls and methods denied without upstream fetch',async t=>{mock(t,()=>{throw Error('must not fetch')});assert.equal((await call(session,{op:'bootstrap'},{origin:'https://untrusted.example'})).statusCode,403);assert.equal((await call(session,{op:'bootstrap'},{},'GET')).statusCode,405);assert.equal((await call(session,{op:'bootstrap'},{'content-type':'text/plain'})).statusCode,415)});
+test('bootstrap without a session returns no identity or token',async t=>{mock(t,()=>{throw Error('must not fetch')});const r=await call(session,{op:'bootstrap'});assert.deepEqual(r.payload,{user:null,expires:0});assert.match(r.headers['cache-control'],/no-store/)});
+test('signup returns only user identity and writes secure cookies',async t=>{mock(t,async(u,o)=>{assert.equal(String(u),base+'/auth/v1/signup');assert.equal(o.method,'POST');return json({access_token:jwt,refresh_token:refresh,user:{id}})});const r=await call(session,{op:'signup'});assert.equal(r.statusCode,200);assert.equal(r.payload.user.id,id);assert.doesNotMatch(JSON.stringify(r.payload),/mock-refresh-token|mocksignature/);assert.equal(r.headers['set-cookie'].length,2);for(const h of r.headers['set-cookie']){assert.match(h,/HttpOnly/);assert.match(h,/Secure/);assert.match(h,/SameSite=Lax/);assert.match(h,/Path=\//)}});
+test('legacy refresh migration preserves identity and hides new tokens',async t=>{mock(t,async(u,o)=>{if(String(u).includes('/token?')){assert.deepEqual(JSON.parse(o.body),{refresh_token:'old-refresh-token'});return json({access_token:jwt,refresh_token:refresh,user:{id}})}assert.equal(String(u),base+'/auth/v1/user');assert.equal(o.headers.Authorization,'Bearer '+jwt);return json({id})});const r=await call(session,{op:'bootstrap',legacy:'old-refresh-token'});assert.equal(r.statusCode,200);assert.equal(r.payload.user.id,id);assert.equal(r.headers['set-cookie'].length,2);assert.doesNotMatch(JSON.stringify(r.payload),/mock-refresh-token|mocksignature/)});
+test('proxy allows only explicit resources and preserves caller token',async t=>{const f=mock(t,async(u,o)=>{assert.equal(String(u),base+'/rest/v1/artisong_sessions?select=*&order=created_at.desc');assert.equal(o.headers.Authorization,'Bearer '+jwt);return json([{id}])});const r=await call(session,{op:'db',path:'artisong_sessions?select=*&order=created_at.desc',method:'GET'},{cookie});assert.deepEqual(r.payload,{data:[{id}]});for(const path of ['rpc/artisong_reserve_music','rpc/rls_auto_enable','https://untrusted.example','../auth/v1/user','artisong_profiles?select=*&select=*','artisong_sessions?select=*&id=neq.'+id])assert.equal((await call(session,{op:'db',path,method:'GET'},{cookie})).statusCode,400);assert.equal((await call(session,{op:'db',path:'artisong_votes',method:'POST',data:{}},{cookie})).statusCode,405);assert.equal((await call(session,{op:'db',path:'artisong_sessions?select=*',method:'GET'})).statusCode,401);assert.equal(f.mock.callCount(),1)});
+test('music lookup uses secure reservation and never returns secrets',async t=>{let reserved=false;mock(t,async(u,o)=>{u=String(u);if(u.includes('/artisong_sessions?'))return json([{id,phase:'submission'}]);if(u.endsWith('/rpc/artisong_reserve_music_secure')){assert.equal(o.headers.Authorization,'Bearer '+jwt);assert.deepEqual(JSON.parse(o.body),{sid:id,proof});reserved=true;return json(true)}if(u.startsWith('https://itunes.apple.com/'))return json({results:[{kind:'song',trackId:123,trackName:'Song',artistName:'Artist'}]});if(u.startsWith('https://api.musiclink.one/')){assert.ok(reserved);assert.equal(o.headers.Authorization,'Bearer '+music);assert.equal(o.redirect,'error');return json({success:true,data:[{type:'track',title:'Song',artist:'Artist',platforms:{spotify:'https://open.spotify.com/track/123',deezer:'https://untrusted.example/track/123'}}]})}throw Error('Unexpected request')});const r=await call(resolve,{sid:id,title:'Song',artist:'Artist'},{cookie});assert.equal(r.statusCode,200);assert.deepEqual(r.payload,{links:{spotify:'https://open.spotify.com/track/123'}});assert.doesNotMatch(JSON.stringify(r.payload),/mock-music-key|mocksignature/);assert.equal((await call(resolve,{sid:id,title:'Song',artist:'Artist'})).statusCode,401)});
+test('artwork access is checked before any external request',async t=>{const f=mock(t,async(u,o)=>{assert.equal(String(u),base+'/rest/v1/artisong_tracks?select=title,artist&id=eq.'+id);assert.equal(o.headers.Authorization,'Bearer '+jwt);return json([])});assert.equal((await call(cover,{id},{cookie})).statusCode,404);assert.equal((await call(cover,{id})).statusCode,401);assert.equal(f.mock.callCount(),1)});
+test('legacy prototype endpoints are disabled',async()=>{assert.equal((await call(oldSearch,{})).statusCode,410);assert.equal((await call(oldResolve,{})).statusCode,410)});
+
+test('JSON media type is matched exactly and accepts charset',async t=>{
+  const f=mock(t,()=>{throw Error('must not fetch')});
+  assert.equal((await call(session,{op:'bootstrap'},{'content-type':'application/json; charset=utf-8'})).statusCode,200);
+  assert.equal((await call(session,{op:'bootstrap'},{'content-type':'application/jsonp'})).statusCode,415);
+  assert.equal(f.mock.callCount(),0);
+});
+test('new access cookies expire no later than their issued JWT',async t=>{
+  mock(t,async()=>json({access_token:jwt,refresh_token:refresh,user:{id}}));
+  const r=await call(session,{op:'signup'});
+  const ttl=Number(/Max-Age=(\d+)/.exec(r.headers['set-cookie'][0])[1]);
+  assert.ok(ttl>0&&ttl<=3600);
+});
+test('authorized cover requests share a bounded upstream lookup but still check membership',async t=>{
+  let authReads=0,apple=0;
+  mock(t,async u=>{
+    if(String(u).startsWith(base)){
+      authReads++;return json(authReads<=2?[{title:'Cached',artist:'Artist'}]:[]);
+    }
+    apple++;
+    return json({results:[{trackName:'Cached',artistName:'Artist',artworkUrl100:'https://is1-ssl.mzstatic.com/image.jpg'}]});
+  });
+  const result=await Promise.all([call(cover,{id},{cookie}),call(cover,{id},{cookie})]);
+  for(const r of result)assert.deepEqual(r.payload,{cover:'https://is1-ssl.mzstatic.com/image.jpg'});
+  assert.equal((await call(cover,{id},{cookie})).statusCode,404);
+  assert.equal(authReads,3);
+  assert.equal(apple,1);
+});
