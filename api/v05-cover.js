@@ -1,17 +1,11 @@
+import {searchCatalogue} from '../lib/music-match.js';
 import {sameOrigin,body,required,sb,uuid,noStore,safeError} from '../lib/supabase.js';
 import {fail} from '../lib/music.js';
 
 const cache=new Map(),pending=new Map();
-const norm=s=>String(s||'').normalize('NFKD').replace(/\p{M}/gu,'').toLowerCase().replace(/[^\p{L}\p{N}]+/gu,' ').trim();
 
 async function lookup(title,artist){
-  const u=new URL('https://itunes.apple.com/search');
-  u.search=new URLSearchParams({term:title+' '+artist,country:'FR',media:'music',entity:'song',limit:'12'});
-  const r=await fetch(u,{signal:AbortSignal.timeout(5000),redirect:'error'});
-  if(!r.ok)throw fail(502,'Pochette indisponible');
-  const d=await r.json();
-  if(!Array.isArray(d?.results))throw fail(502,'Pochette indisponible');
-  const x=d.results.find(x=>norm(x?.trackName)===norm(title)&&norm(x?.artistName)===norm(artist));
+  const x=await searchCatalogue(title,artist,async u=>{const r=await fetch(u,{signal:AbortSignal.timeout(4000),redirect:'error'});if(!r.ok)throw fail(502,'Pochette indisponible');return r.json()},'FR');
   try{
     const p=new URL(x?.artworkUrl100);
     if(p.protocol==='https:'&&p.hostname.endsWith('.mzstatic.com')&&!p.username&&!p.password&&!p.port)return p.href;

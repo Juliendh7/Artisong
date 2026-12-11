@@ -144,3 +144,17 @@ test('V0.9 session contains voting and listening in one local tab',()=>{
  assert.ok(js.includes("await game('vote',s.id,{ranking:rank,versions:"));
  assert.ok(js.includes('rememberRank();await render(screen)'));
 });
+
+test('catalogue matching accepts featured artist spelling without changing song versions',async()=>{
+ const {matchScore,bestTrack,searchTerms,searchCatalogue}=await import('../lib/music-match.js');
+ const title='Playground Love (with Gordon Tracks)',artist='Air, Gordon Tracks';
+ const hit={kind:'song',trackId:715749030,trackName:'Playground Love (feat. Gordon Tracks)',artistName:'Air'};
+ assert.ok(matchScore(title,artist,hit.trackName,hit.artistName)>=0);
+ assert.ok(matchScore(title,artist,'Playground Love','Air')>=0);
+ assert.equal(matchScore(title,artist,'Playground Love (Live)','Air'),-1);
+ assert.equal(matchScore(title,artist,'Playground Love (feat. Other Artist)','Air'),-1);
+ assert.equal(matchScore(title,artist,'Playground Love','Chair'),-1);
+ assert.equal(bestTrack([{...hit,trackName:'Playground Love (Remix)'},hit],title,artist),hit);
+ assert.equal(searchTerms(title,artist)[0],'Playground Love Air');
+ let calls=0;assert.equal(await searchCatalogue(title,artist,async()=>({results:++calls===1?[]:[hit]})),hit);assert.equal(calls,2);
+});
