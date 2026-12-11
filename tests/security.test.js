@@ -61,3 +61,29 @@ test('authorized cover requests share a bounded upstream lookup but still check 
   assert.equal(authReads,3);
   assert.equal(apple,1);
 });
+
+test('screen snapshot batches reads with caller token and follows authorized latest round',async t=>{
+ const newer='00000000-0000-4000-8000-000000000072',seen=[];
+ mock(t,async(u,o)=>{const path=String(u).slice(base.length);seen.push(path);assert.equal(o.headers.Authorization,'Bearer '+jwt);
+ if(path.includes('artisong_sessions?'))return json([{id,round_number:1},{id:newer,room_id:id,round_number:2}]);
+ if(path.includes('user_id=eq.'))return json([{session_id:id,user_id:id},{session_id:newer,user_id:id}]);
+ if(path.includes('artisong_profiles?'))return json([{id,name:'Tester'}]);
+ if(path.includes('session_id=eq.'+newer))return json([]);
+ throw Error('Unexpected '+path)});
+ const r=await call(session,{op:'snapshot',userId:id,active:id,followLatest:true},{cookie});
+ assert.equal(r.statusCode,200);assert.equal(r.payload.data.current,newer);assert.equal(seen.length,6);
+ assert.equal((await call(session,{op:'snapshot',userId:newer,active:id,followLatest:true},{cookie})).statusCode,403);
+ assert.equal((await call(session,{op:'snapshot',userId:id,active:'invalid',followLatest:true},{cookie})).statusCode,400);
+ assert.equal((await call(session,{op:'snapshot',userId:id,active:id,followLatest:true})).statusCode,401);
+ assert.equal(seen.length,6);
+});
+test('home snapshot only loads session and membership lists',async t=>{
+ const f=mock(t,async(u,o)=>{assert.equal(o.headers.Authorization,'Bearer '+jwt);return json([])});
+ const r=await call(session,{op:'snapshot',userId:id,active:null,followLatest:true},{cookie});
+ assert.equal(r.statusCode,200);assert.equal(r.payload.data.current,null);assert.equal(f.mock.callCount(),2);
+});
+test('V0.8 retains region and responsive stylesheet',()=>{
+ const v=JSON.parse(readFileSync('vercel.json','utf8'));assert.deepEqual(v.regions,['dub1']);
+ const css=readFileSync('public/v05.css','utf8');assert.ok(css.includes('.vote-card'));assert.ok(css.includes('@media(min-width:1050px)'));
+ const js=readFileSync('public/v04-app.js','utf8');assert.ok(js.includes('await render(screen)'));assert.ok(js.includes('fallback-play'));
+});
