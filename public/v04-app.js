@@ -22,7 +22,7 @@ function button(p,t,f,secondary=false){const b=node('button',t,p);b.type='button
 function input(p,label,max,value=''){const l=node('label',label,p),i=node('input',null,l);i.required=true;i.maxLength=max;i.value=value;return i}
 function select(p,val){const l=node('label','Plateforme préférée',p),s=node('select',null,l);for(const [k,v] of Object.entries(platforms)){const o=node('option',v,s);o.value=k;}s.value=val||'spotify';return s}
 function form(p,label,fn){const b=node('button',label,p);b.type='submit';p.onsubmit=run(fn)}
-function shell(){app.replaceChildren();app.className=active?'app-layout game-layout':'app-layout home-layout';document.body.classList.toggle('has-profile',!!profile);document.body.classList.toggle('in-game',!!active);if(!profile)return;const nav=node('nav',null,app);const brand=node('span','ARTISONG.',nav);brand.className='sidebar-brand';for(const [v,t] of [['sessions','Sessions'],['history','Historique'],['profile','Profil']]){const b=button(nav,t,async()=>{view=v;active=null;rank=[];await render()},view!==v);b.setAttribute('aria-current',view===v?'page':'false')}}
+function shell(){app.replaceChildren();app.className=active?'app-layout game-layout':'app-layout home-layout';document.body.classList.toggle('has-profile',!!profile);document.body.classList.toggle('in-game',!!active);if(!profile)return;const nav=node('nav',null,app);const brand=node('span','ARTISONG.',nav);brand.className='sidebar-brand';for(const [v,t] of [['sessions','Sessions'],['history','Historique'],['profile','Profil']]){const b=button(nav,t,async()=>{view=v;active=null;rank=[];await render()},view!==v);b.prepend(icon(({sessions:'home',history:'history',profile:'profile'})[v]));b.setAttribute('aria-current',view===v?'page':'false')}}
 function profileForm(){if(profile)shell();else{app.replaceChildren();app.className='app-layout home-layout'}const f=node('form',null,node('section',null,app));node('h2',profile?'Ton profil':'Bienvenue !',f);const name=input(f,'Prénom',40,profile?.name),platform=select(f,profile?.platform);node('small','Ton identité reste sur ce navigateur. Si tu effaces ses données, elle ne pourra pas être récupérée.',f);form(f,'Enregistrer',async()=>{if(!name.value.trim())throw Error('Prénom requis');if(!auth?.user)auth=await apiCall('/api/session',{op:'signup'});const id=auth.user.id;const data={id,name:name.value.trim(),platform:platform.value};await db('artisong_profiles'+(profile?'?id=eq.'+id:''),profile?'PATCH':'POST',data);profile=data;view='sessions';if(invite)await join(invite);await render()})}
 const roomOf=s=>s.room_id||s.id;
 const roundsOf=(sessions,id)=>sessions.filter(s=>roomOf(s)===id).sort((a,b)=>a.round_number-b.round_number);
@@ -39,7 +39,7 @@ function mountStages(s,box){
  if(!tabs.some(x=>x[0]===stage))stage='session';
  if(s.phase==='closed'&&results){const controls=box.querySelector('.room-controls');if(controls)results.append(controls)}
  const bar=node('div',null);bar.className='stage-bar';bar.setAttribute('aria-label','Étapes de la partie');
- const title=node('div',null,bar);title.className='stage-heading';node('strong',s.title,title);node('small','Partie '+s.round_number,title);
+ 
  const actions=node('div',null,bar);actions.className='stage-tabs';
  const buttons=[];
  function activate(next){stage=next;for(const [id,,,panels] of tabs)for(const panel of panels)panel.dataset.stageActive=String(id===stage);const stack=app.querySelector('.session-stack');if(stack)stack.hidden=stage!=='session';for(const [id,b] of buttons)b.setAttribute('aria-pressed',String(id===stage))}

@@ -84,7 +84,7 @@ test('home snapshot only loads session and membership lists',async t=>{
 });
 test('V0.8 retains region and responsive stylesheet',()=>{
  const v=JSON.parse(readFileSync('vercel.json','utf8'));assert.deepEqual(v.regions,['dub1']);
- const css=readFileSync('public/v05.css','utf8');assert.ok(css.includes('.vote-card'));assert.ok(css.includes('@media(min-width:1050px)'));
+ const css=readFileSync('public/v05.css','utf8');assert.ok(css.includes('.vote-card'));assert.ok(css.includes('@media(min-width:740px)'));
  const js=readFileSync('public/v04-app.js','utf8');assert.ok(js.includes('await render(screen)'));assert.ok(js.includes('fallback-play'));
 });
 
@@ -123,10 +123,10 @@ test('UI kit uses static icons, native dialogs and local stage navigation',async
 
 test('desktop game uses the same local tab switching and one visible panel',()=>{
  const css=readFileSync('public/v05.css','utf8');
- const desktop=css.slice(css.indexOf('/* Consistent single-panel navigation'),css.indexOf('/* V0.9'));
- assert.match(desktop,/\.game-layout \.stage-bar\{display:grid;grid-column:2;grid-row:1/);
- assert.match(desktop,/\.game-layout \.stage-panel\{grid-column:2;grid-row:2/);
- assert.ok(css.includes('.game-layout .stage-panel[data-stage-active=false]{display:none}'));
+ const desktop=css.slice(css.indexOf('@media(min-width:740px)'));
+ assert.ok(desktop.includes('.game-layout .stage-bar{grid-column:2;grid-row:1'));
+ assert.ok(desktop.includes('.game-layout .session-stack,.game-layout>.results-panel{grid-column:2;grid-row:2'));
+ assert.ok(css.includes('.stage-panel[data-stage-active=false]{display:none!important}'));
  const js=readFileSync('public/v04-app.js','utf8');
  assert.ok(js.includes('b.onclick=()=>activate(id)'));
 });
@@ -140,7 +140,7 @@ test('V0.9 session contains voting and listening in one local tab',()=>{
  assert.ok(mount.includes('for(const panel of sessionPanels)wrap.append(panel)'));
  assert.ok(mount.includes("stack.hidden=stage!=='session'"));
  assert.ok(!mount.includes('await '));assert.ok(!mount.includes('readScreen('));
- assert.ok(css.includes('.session-stack[hidden]{display:none}'));
+ assert.ok(css.includes('.session-stack[hidden],.stage-panel[data-stage-active=false]{display:none!important}'));
  assert.ok(js.includes("await game('vote',s.id,{ranking:rank,versions:"));
  assert.ok(js.includes('rememberRank();await render(screen)'));
 });
