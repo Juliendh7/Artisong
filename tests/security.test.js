@@ -158,3 +158,26 @@ test('catalogue matching accepts featured artist spelling without changing song 
  assert.equal(searchTerms(title,artist)[0],'Playground Love Air');
  let calls=0;assert.equal(await searchCatalogue(title,artist,async()=>({results:++calls===1?[]:[hit]})),hit);assert.equal(calls,2);
 });
+
+test('profile avatar accepts bounded JPEG only, never remote URLs or SVG',async t=>{
+ let sent;mock(t,async(u,o)=>{sent=JSON.parse(o.body);return json(null)});
+ const p={id,name:'Tester',platform:'spotify',avatar:'data:image/jpeg;base64,/9j/AA=='};
+ const callProfile=avatar=>call(session,{op:'db',path:'artisong_profiles?id=eq.'+id,method:'PATCH',data:{...p,avatar}},{cookie});
+ assert.equal((await callProfile(p.avatar)).statusCode,200);assert.equal(sent.avatar,p.avatar);
+ assert.equal((await callProfile(null)).statusCode,200);
+ for(const bad of ['https://example.com/a.jpg','data:image/svg+xml;base64,aaaa','data:image/jpeg;base64,/9j/'+'A'.repeat(12000)])assert.equal((await callProfile(bad)).statusCode,400);
+});
+test('historical recovery is owner-only, reserves quota and stores verified links without editing votes',async t=>{
+ const {default:recover}=await import('../api/v092-recover.js');let owner=id,reserved=false,stored=false;
+ mock(t,async(u,o)=>{const s=String(u);
+ if(s.endsWith('/auth/v1/user'))return json({id});
+ if(s.includes('/artisong_tracks?'))return json([{id,user_id:owner,title:'Playground Love (with Gordon Tracks)',artist:'Air, Gordon Tracks',revision:1,links:{}}]);
+ if(s.endsWith('/rpc/artisong_reserve_recovery')){assert.deepEqual(JSON.parse(o.body),{tid:id,rev:1,proof});reserved=true;return json(true)}
+ if(s.startsWith('https://itunes.apple.com/')){assert.ok(reserved);return json({results:[{kind:'song',trackId:123,trackName:'Playground Love (feat. Gordon Tracks)',artistName:'Air',trackViewUrl:'https://music.apple.com/fr/album/playground-love/123?i=123'}]})}
+ if(s.startsWith('https://api.musiclink.one/'))return json({success:true,data:[{type:'track',title:'Playground Love (with Gordon Tracks)',artist:'Air, Gordon Tracks',platforms:{spotify:'https://open.spotify.com/track/123',deezer:'https://untrusted.example/track/123'}}]});
+ if(s.endsWith('/rpc/artisong_finish_recovery')){const b=JSON.parse(o.body);assert.equal(b.rev,1);assert.equal(b.proof,proof);assert.ok(b.p_links.spotify);assert.ok(!b.p_links.deezer);stored=true;return json(b.p_links)}
+ throw Error('Unexpected request')});
+ const ok=await call(recover,{id},{cookie});assert.equal(ok.statusCode,200);assert.ok(stored);assert.ok(ok.payload.links.spotify);
+ owner='00000000-0000-4000-8000-000000000099';assert.equal((await call(recover,{id},{cookie})).statusCode,403);
+ assert.equal((await call(recover,{id})).statusCode,401);
+});
