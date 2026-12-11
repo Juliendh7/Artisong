@@ -40,3 +40,21 @@ header{background:transparent;border:0;border-bottom:1px solid var(--line);borde
 @media(min-width:740px) and (max-width:1049px){.stage-bar,.game-layout .attribution{grid-column:2}}
 @media(max-width:739px){main{padding-top:calc(12px + env(safe-area-inset-top));padding-bottom:calc(100px + env(safe-area-inset-bottom))}header{margin-bottom:12px}.home-layout .home-panel{background:transparent;border:0;padding:6px 0;gap:17px}.game-layout section{background:transparent;border:0;padding:5px 0;gap:15px}.stage-bar{position:sticky;top:0;background:#141416;z-index:5;padding:6px 0}.nav-icon svg{width:23px;height:23px}nav button[aria-current=page]{color:var(--accent);position:relative}nav button[aria-current=page]::after{content:'';position:absolute;height:3px;width:40px;bottom:0;background:var(--accent);border-radius:2px}.vote-card{grid-template-columns:24px 48px minmax(0,1fr) auto;gap:8px}.vote-card .cover{width:48px;height:48px}.vote-panel>h2,.results-panel>h2{font-size:28px}.home-actions button{min-height:88px}}
 @media(max-width:370px){.stage-tabs .ui-icon{display:none}.vote-card{grid-template-columns:20px 38px minmax(0,1fr) auto;gap:6px}.vote-card .cover{width:38px;height:38px}.rank-grip{width:20px;height:20px}.action-icon{width:42px;height:42px}}
+
+/* Consistent single-panel navigation on all screen sizes. */
+.game-layout .stage-panel[data-stage-active=false]{display:none}
+@media(min-width:1050px){
+ .game-layout{grid-template-columns:190px minmax(0,1fr);grid-template-rows:auto auto auto;gap:18px 24px}
+ .game-layout .stage-bar{display:grid;grid-column:2;grid-row:1;gap:10px}
+ .game-layout .stage-panel{grid-column:2;grid-row:2;max-width:none;width:100%;padding:28px;align-self:start}
+ .game-layout .attribution{grid-column:2;grid-row:3}
+ .game-layout nav{grid-column:1;grid-row:1/span 3}
+ .stage-heading strong{font-size:23px}
+ .stage-tabs{max-width:100%;gap:8px;padding:5px}
+ .stage-tabs button{min-height:48px;font-size:14px;gap:9px}
+ .stage-tabs .ui-icon{width:20px;height:20px}
+ .game-layout .vote-card{grid-template-columns:30px 60px minmax(0,1fr) auto auto;gap:14px}
+ .game-layout .rank-buttons{flex-direction:row}
+ .game-layout .vote-card .cover{width:60px;height:60px}
+ .game-layout .session-panel form{max-width:640px}
+}
