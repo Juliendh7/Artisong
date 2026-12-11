@@ -123,10 +123,24 @@ test('UI kit uses static icons, native dialogs and local stage navigation',async
 
 test('desktop game uses the same local tab switching and one visible panel',()=>{
  const css=readFileSync('public/v05.css','utf8');
- const desktop=css.slice(css.lastIndexOf('@media(min-width:1050px)'));
+ const desktop=css.slice(css.indexOf('/* Consistent single-panel navigation'),css.indexOf('/* V0.9'));
  assert.match(desktop,/\.game-layout \.stage-bar\{display:grid;grid-column:2;grid-row:1/);
  assert.match(desktop,/\.game-layout \.stage-panel\{grid-column:2;grid-row:2/);
  assert.ok(css.includes('.game-layout .stage-panel[data-stage-active=false]{display:none}'));
  const js=readFileSync('public/v04-app.js','utf8');
  assert.ok(js.includes('b.onclick=()=>activate(id)'));
+});
+
+test('V0.9 session contains voting and listening in one local tab',()=>{
+ const js=readFileSync('public/v04-app.js','utf8'),css=readFileSync('public/v05.css','utf8');
+ const mount=js.slice(js.indexOf('function mountStages'),js.indexOf('async function render'));
+ assert.ok(mount.includes('const sessionPanels=[box,vote].filter(Boolean)'));
+ assert.ok(mount.includes("['session','Session','group',sessionPanels]"));
+ assert.ok(!mount.includes("['vote','Vote'"));
+ assert.ok(mount.includes('for(const panel of sessionPanels)wrap.append(panel)'));
+ assert.ok(mount.includes("stack.hidden=stage!=='session'"));
+ assert.ok(!mount.includes('await '));assert.ok(!mount.includes('readScreen('));
+ assert.ok(css.includes('.session-stack[hidden]{display:none}'));
+ assert.ok(js.includes("await game('vote',s.id,{ranking:rank,versions:"));
+ assert.ok(js.includes('rememberRank();await render(screen)'));
 });
