@@ -120,3 +120,13 @@ test('UI kit uses static icons, native dialogs and local stage navigation',async
  assert.ok(js.includes('mountStages(s,box)'));assert.ok(js.includes('b.onclick=()=>activate(id)'));assert.ok(js.includes('askText({title:'));
  assert.ok(css.includes('.stage-panel[data-stage-active=false]'));assert.ok(css.includes('.ui-dialog::backdrop'));
 });
+
+test('desktop game uses the same local tab switching and one visible panel',()=>{
+ const css=readFileSync('public/v05.css','utf8');
+ const desktop=css.slice(css.lastIndexOf('@media(min-width:1050px)'));
+ assert.match(desktop,/\.game-layout \.stage-bar\{display:grid;grid-column:2;grid-row:1/);
+ assert.match(desktop,/\.game-layout \.stage-panel\{grid-column:2;grid-row:2/);
+ assert.ok(css.includes('.game-layout .stage-panel[data-stage-active=false]{display:none}'));
+ const js=readFileSync('public/v04-app.js','utf8');
+ assert.ok(js.includes('b.onclick=()=>activate(id)'));
+});
