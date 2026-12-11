@@ -87,3 +87,12 @@ test('V0.8 retains region and responsive stylesheet',()=>{
  const css=readFileSync('public/v05.css','utf8');assert.ok(css.includes('.vote-card'));assert.ok(css.includes('@media(min-width:1050px)'));
  const js=readFileSync('public/v04-app.js','utf8');assert.ok(js.includes('await render(screen)'));assert.ok(js.includes('fallback-play'));
 });
+
+test('track correction passes only authenticated game RPC with revision',async t=>{
+ const edit={action:'edit_track',sid:id,payload:{title:'Correct title',artist:'Correct artist',revision:1,links:{}}};
+ const f=mock(t,async(u,o)=>{assert.equal(String(u),base+'/rest/v1/rpc/artisong_game');assert.equal(o.headers.Authorization,'Bearer '+jwt);assert.deepEqual(JSON.parse(o.body),edit);return json({id})});
+ assert.equal((await call(session,{op:'db',path:'rpc/artisong_game',method:'POST',data:edit},{cookie})).statusCode,200);
+ assert.equal((await call(session,{op:'db',path:'rpc/artisong_game',method:'POST',data:edit})).statusCode,401);
+ assert.equal((await call(session,{op:'db',path:'artisong_tracks?id=eq.'+id,method:'PATCH',data:{title:'Unauthorized'}},{cookie})).statusCode,405);
+ assert.equal(f.mock.callCount(),1);
+});
