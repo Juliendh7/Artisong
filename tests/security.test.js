@@ -53,7 +53,7 @@ test('authorized cover requests share a bounded upstream lookup but still check 
       authReads++;return json(authReads<=2?[{title:'Cached',artist:'Artist'}]:[]);
     }
     apple++;
-    return json({results:[{trackName:'Cached',artistName:'Artist',artworkUrl100:'https://is1-ssl.mzstatic.com/image.jpg'}]});
+    return json({results:[{kind:'song',trackId:456,trackName:'Cached',artistName:'Artist',artworkUrl100:'https://is1-ssl.mzstatic.com/image.jpg'}]});
   });
   const result=await Promise.all([call(cover,{id},{cookie}),call(cover,{id},{cookie})]);
   for(const r of result)assert.deepEqual(r.payload,{cover:'https://is1-ssl.mzstatic.com/image.jpg'});
