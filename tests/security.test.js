@@ -96,3 +96,17 @@ test('track correction passes only authenticated game RPC with revision',async t
  assert.equal((await call(session,{op:'db',path:'artisong_tracks?id=eq.'+id,method:'PATCH',data:{title:'Unauthorized'}},{cookie})).statusCode,405);
  assert.equal(f.mock.callCount(),1);
 });
+
+test('local ranking drafts preserve order, isolate parties, expire and never publish',async()=>{
+ const {sameRank,mergeRank,loadDraft,saveDraft,clearDraft}=await import('../public/rank-draft.js');
+ const m=new Map(),storage={getItem:k=>m.get(k),setItem:(k,v)=>m.set(k,v)},now=Date.now();
+ assert.deepEqual(mergeRank(['b','a','obsolete','b'],['a','b','c']),['b','a','c']);
+ assert.equal(sameRank(['a','b'],['b','a']),false);assert.equal(sameRank(['a','b'],['a','b']),true);
+ assert.equal(saveDraft(storage,'user1:round1',['b','a'],now),true);
+ assert.deepEqual(loadDraft(storage,'user1:round1',now),['b','a']);
+ assert.equal(loadDraft(storage,'user2:round1',now),null);
+ assert.equal(loadDraft(storage,'user1:round2',now),null);
+ assert.equal(loadDraft(storage,'user1:round1',now+8*86400000),null);
+ clearDraft(storage,'user1:round1',now);assert.equal(loadDraft(storage,'user1:round1',now),null);
+ assert.equal(saveDraft({getItem(){throw Error()},setItem(){throw Error()}},'x',['a'],now),false);
+});
