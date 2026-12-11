@@ -110,3 +110,13 @@ test('local ranking drafts preserve order, isolate parties, expire and never pub
  clearDraft(storage,'user1:round1',now);assert.equal(loadDraft(storage,'user1:round1',now),null);
  assert.equal(saveDraft({getItem(){throw Error()},setItem(){throw Error()}},'x',['a'],now),false);
 });
+
+test('UI kit uses static icons, native dialogs and local stage navigation',async()=>{
+ const {icon,decorateAction}=await import('../public/ui-kit.js');
+ const make=tag=>({tag,children:[],classList:{add(){}},setAttribute(){},append(...a){this.children.push(...a)},replaceChildren(...a){this.children=a}});
+ const old=globalThis.document;globalThis.document={createElement:make};
+ try{const b=make('button');decorateAction(b,'plus','Créer','Une session');assert.equal(b.children.length,3);assert.equal(b.children[1].children[0].textContent,'Créer');assert.doesNotMatch(icon('<script>').innerHTML,/<script>/)}finally{globalThis.document=old}
+ const js=readFileSync('public/v04-app.js','utf8'),css=readFileSync('public/v05.css','utf8');
+ assert.ok(js.includes('mountStages(s,box)'));assert.ok(js.includes('b.onclick=()=>activate(id)'));assert.ok(js.includes('askText({title:'));
+ assert.ok(css.includes('.stage-panel[data-stage-active=false]'));assert.ok(css.includes('.ui-dialog::backdrop'));
+});
