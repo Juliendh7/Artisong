@@ -100,9 +100,9 @@ async function renderHome(sessions,myMemberships){
   const create=button(actions,'Créer un salon',async()=>v1.create());
   create.prepend(designIcon('play'));
   const joinButton=button(actions,'Rejoindre un salon',async()=>{
-   const raw=await askText({title:'Rejoindre un salon',description:'Demande le lien d’invitation à ton hôte.',label:'Lien ou identifiant du salon',max:1000,submit:'Rejoindre',name:'group'});
+   const raw=await askText({title:'Rejoindre un salon',description:'Saisis le code de ton hôte (par exemple ART7K2Q) ou colle son lien d’invitation.',label:'Code ou lien du salon',max:1000,submit:'Rejoindre',name:'group'});
    if(!raw?.trim())return;
-   let id=raw.trim(),legacy=false;
+   let id=raw.trim(),legacy=false;if(/^art[a-z0-9]{4}$/i.test(id))id=(await v1Request('find',null,{code:id})).id;
    try{const u=new URL(id);const old=u.searchParams.get('join');id=u.searchParams.get('room')||old||id;legacy=!!old}catch{}
    if(!roomIdPattern.test(id))throw Error('Lien d’invitation invalide');
    if(legacy){await join(id);await render()}else await v1.join(id);

@@ -18,6 +18,7 @@ export async function makeTestDb(){
  `);
  await db.exec(await readFile(new URL('../database/v10-game.sql',import.meta.url),'utf8'));
  await db.exec(await readFile(new URL('../database/v11-unballot.sql',import.meta.url),'utf8'));
+ await db.exec(await readFile(new URL('../database/v12-invite-code.sql',import.meta.url),'utf8'));
  for(const p of people)await db.query('insert into public.artisong_profiles(id,name,platform) values($1,$2,$3)',[p.id,p.name,p.platform]);
  const rpc=(user,cmd,room=null,payload={})=>db.transaction(async tx=>{
   await tx.exec('set local role authenticated');
@@ -33,7 +34,11 @@ async function run(){
    const {id}=await rpc(people[0],'create',null,{mode,title:'Recette '+mode});
    assert.equal((await rpc(people[0],'get',id)).phase,'lobby');
    await assert.rejects(rpc(people[3],'get',id),/refusé/);
+   const {code}=await rpc(people[0],'get',id);assert.match(code,/^ART[A-HJ-NP-Z2-9]{4}$/);
+   assert.equal((await rpc(people[1],'find',null,{code:' '+code.toLowerCase()})).id,id);
+   await assert.rejects(rpc(people[1],'find',null,{code:'ARTZZZZ'}),/Code inconnu/);
    for(const p of people.slice(1,3))await rpc(p,'join',id);
+   const listed=(await rpc(people[1],'list')).rooms.find(x=>x.id===id);assert.equal(listed.code,code);assert.deepEqual(listed.faces.map(f=>f.name),['Alice','Basile','Camille']);
    await assert.rejects(rpc(people[1],'start',id,{n:1}),/hôte/);
    await rpc(people[0],'start',id,{n:1});
    for(const [j,p] of people.slice(0,3).entries())await rpc(p,'submit',id,{n:1,title:'Morceau '+j,artist:'Artiste '+j});
@@ -67,12 +72,14 @@ async function run(){
    assert.equal((await rpc(people[0],'get',id)).n,2);
    assert.equal((await rpc(people[0],'get',id,{n:1})).phase,'results');
    await rpc(people[0],'end',id,{n:2});
+   await assert.rejects(rpc(people[3],'find',null,{code}),/Code inconnu/);
    assert.equal((await rpc(people[0],'get',id,{n:1})).ended,true);
    assert.equal((await rpc(people[0],'get',id,{n:1})).phase,'results');
    console.log(mode+': progression, masquage, barème, historique et revanche OK');
   }
   await db.exec(await readFile(new URL('../database/v10-game.sql',import.meta.url),'utf8'));
   await db.exec(await readFile(new URL('../database/v11-unballot.sql',import.meta.url),'utf8'));
+  await db.exec(await readFile(new URL('../database/v12-invite-code.sql',import.meta.url),'utf8'));
   console.log('Migration réexécutable');
  }finally{await db.close()}
 }

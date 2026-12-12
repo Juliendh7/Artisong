@@ -2,6 +2,7 @@ import {designIcon} from './v1-home.js';
 
 export const modeLabels={classic:'Classique',mystery:'Mystère',mixed:'Mixte'};
 const descriptions={classic:['Classe les morceaux de tes amis.','3 / 2 / 1 point'],mystery:['Retrouve qui a proposé chaque morceau.','+1 par auteur retrouvé'],mixed:['Classe les morceaux et identifie leurs auteurs.','Musique + mystère']};
+const coverTints=['#3c6359','#395e75','#77513b','#554368'];
 const palette=['#ff7300','#b89af3','#65bee5','#78d7aa','#f1b85d'];
 const titleOf=(p,id)=>p.people.find(x=>x.id===id)?.name||'Participant';
 const formatPoints=n=>n+' '+(n===1?'pt':'pts');
@@ -73,6 +74,7 @@ export function createV1UI({node,button,avatar,formatListen,request,notice,shell
  }
  function showCover(p,track){
   const item=node('div',null,p);item.className='v1-cover';
+  item.style.setProperty('--cover',coverTints[[...String(track.id||track.title||'')].reduce((h,c)=>(h*31+c.charCodeAt(0))>>>0,0)%coverTints.length]);
   const u=coverURL(track.cover);
   if(u){const img=node('img',null,item);img.src=u;img.alt='';img.loading='lazy';img.referrerPolicy='no-referrer';img.onerror=()=>img.remove()}
   return item;
@@ -85,14 +87,27 @@ export function createV1UI({node,button,avatar,formatListen,request,notice,shell
   if(credit)node('small',credit,copy);
   return copy;
  }
+ // Desktop sidebar card for the room in progress (the CSS hides it below 820px).
+ function sidebarRoom(r){
+  const nav=app.querySelector('nav');if(!nav||nav.querySelector('.sidebar-room'))return;
+  const box=node('div');box.className='sidebar-room';node('small','Salon en cours',box);
+  const resume=button(box,r.title,()=>open(r.id),true);resume.classList.add('sidebar-resume');resume.title=r.title;
+  if(r.code)textOnly('sidebar-code',r.code,box);
+  const faces=node('div',null,box);faces.className='room-faces';for(const f of r.faces||[])person(faces,f);
+  nav.insertBefore(box,nav.querySelector('.sidebar-profile'));
+ }
  function homeRooms(p,rooms,historyView){
+  const live=!historyView&&rooms.find(r=>!r.ended_at&&!r.away);if(live)sidebarRoom(live);
   for(const room of rooms){
    const results=room.rounds.filter(x=>x.phase==='results');
    if(historyView?!results.length:room.ended_at||room.away)continue;
    const box=card(p,'v1-home-room');node('h3',room.title,box);
    const meta=node('div',null,box);meta.className='room-meta';
    para(historyView?results.length+' partie'+(results.length===1?'':'s'):room.count+' participant'+(room.count===1?'':'s'),meta);
-   textOnly('mode-badge',modeLabels[room.mode],meta);
+   // Figma: participant initials on the left of the mode badge.
+   let badgeRow=meta;
+   if(!historyView&&room.faces?.length){badgeRow=node('div',null,box);badgeRow.className='room-meta';const faces=node('div',null,badgeRow);faces.className='room-faces';for(const f of room.faces)person(faces,f)}
+   textOnly('mode-badge',modeLabels[room.mode],badgeRow);
    if(historyView)for(const item of results)button(box,'Partie '+item.n+' · Résultats',()=>open(room.id,item.n),true);
    else button(box,'Reprendre',()=>open(room.id),true);
   }
@@ -122,6 +137,7 @@ export function createV1UI({node,button,avatar,formatListen,request,notice,shell
   const command=async(cmd,payload={})=>{await rpc(cmd,{...payload,n:d.n},d.id);round=null;await refresh(true)};
   const board=d.phase==='results'||(d.phase==='play'&&!!d.myBallot);
   app.classList.add('v1-with-aside');
+  if(!d.ended)sidebarRoom({id:d.id,title:d.title,code:d.code,faces:d.people.slice(0,4)});
   const panel=node('section',null,app);panel.className='v1-panel';
   const aside=node('aside',null,app);aside.className='v1-aside';aside.setAttribute('aria-label','Joueurs du salon');
   players(aside,d,host,command,voted);
@@ -129,13 +145,15 @@ export function createV1UI({node,button,avatar,formatListen,request,notice,shell
   const home=()=>button(panel,'‹ Retour à l’accueil',back,true).classList.add('v1-back');
   if(d.phase==='lobby'&&!d.ended){
    node('h1',d.title,panel);para('Mode '+modeLabels[d.mode]+' · Partie '+d.n,panel);
-   const invitation=card(panel,'v1-invite');node('h3','Invitation',invitation);
+   const invitation=card(panel,'v1-invite');textOnly('v1-eyebrow','Code d’invitation',invitation);
    const shareLink=new URL(location.pathname,location.origin);shareLink.searchParams.set('room',d.id);
-   const copy=async()=>{await navigator.clipboard.writeText(shareLink.href);notice('Lien copié.')};
-   const actions=node('div',null,invitation);actions.className='v1-invite-actions';
-   button(actions,'Copier le lien',copy,true);
-   button(actions,'Partager',async()=>{if(navigator.share){try{await navigator.share({title:'Artisong',url:shareLink.href});return}catch(e){if(e.name==='AbortError')return}}await copy()},true);
-   para('Partage ce lien avec tes amis.',invitation);
+   const copyLink=async()=>{await navigator.clipboard.writeText(shareLink.href);notice('Lien copié.')};
+   const row=node('div',null,invitation);row.className='v1-invite-code';
+   if(d.code)textOnly('v1-code',d.code,row);
+   const actions=node('div',null,row);actions.className='v1-invite-actions';
+   button(actions,'Copier',d.code?async()=>{await navigator.clipboard.writeText(d.code);notice('Code copié.')}:copyLink,true);
+   button(actions,'Partager',async()=>{if(navigator.share){try{await navigator.share({title:'Artisong',text:d.code?'Rejoins mon salon Artisong avec le code '+d.code:undefined,url:shareLink.href});return}catch(e){if(e.name==='AbortError')return}}await copyLink()},true);
+   para(d.code?'Partage ce code avec tes amis.':'Partage ce lien avec tes amis.',invitation);
    inline();
    if(host){const b=button(panel,'Lancer la partie',()=>command('start'));b.disabled=d.people.length<2;if(b.disabled)para('Il faut au moins deux participants.',panel)}
    else para('Seul l’hôte peut lancer la partie.',panel);
