@@ -213,3 +213,7 @@ button:focus-visible,a:focus-visible,summary:focus-visible,input:focus-visible,s
 .v1-invite .v1-invite-actions{display:flex;gap:8px}
 .sidebar-code{font-weight:800;font-size:17px;letter-spacing:.04em;color:var(--text)}
 .v1-home-room .room-meta+.room-meta{margin-top:-4px}
+
+/* iPhone home-screen app: the status bar is translucent, so keep the header below it and paint the full screen. */
+body{min-height:100lvh}
+@media(max-width:819px){body main{padding-top:calc(20px + env(safe-area-inset-top))}}
