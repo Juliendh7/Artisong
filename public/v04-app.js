@@ -40,7 +40,7 @@ function shell(){
  const header=document.querySelector('header');header.replaceChildren();document.body.classList.toggle('v1-flow',v1.active);
  const go=async v=>{v1.stop();view=v;active=null;rank=[];await render()};
  if(profile&&v1.active){
-  const home=button(header,null,()=>go('sessions'),true);home.className='header-home';home.setAttribute('aria-label','Revenir à l’accueil');brand(home);
+  const home=button(header,null,()=>go('sessions'),true);home.classList.add('header-home');home.setAttribute('aria-label','Revenir à l’accueil');brand(home);
  }else brand(header);
  if(!profile)return;
  const face=button(header,null,()=>go('profile'),true);face.className='header-profile';face.setAttribute('aria-label','Ouvrir mon profil');avatar(face,profile.name,profile.avatar);
