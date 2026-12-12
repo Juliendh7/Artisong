@@ -1,0 +1,25 @@
+<svg width="16" height="16" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg">
+<g clip-path="url(#clip0_35_211)">
+<circle cx="5" cy="3" r="1.5" fill="#B5C5D2"/>
+<circle cx="11" cy="3" r="1.5" fill="#B5C5D2"/>
+</g>
+<g clip-path="url(#clip1_35_211)">
+<circle cx="5" cy="8" r="1.5" fill="#B5C5D2"/>
+<circle cx="11" cy="8" r="1.5" fill="#B5C5D2"/>
+</g>
+<g clip-path="url(#clip2_35_211)">
+<circle cx="5" cy="13" r="1.5" fill="#B5C5D2"/>
+<circle cx="11" cy="13" r="1.5" fill="#B5C5D2"/>
+</g>
+<defs>
+<clipPath id="clip0_35_211">
+<rect width="10" height="3" fill="white" transform="translate(3 1.5)"/>
+</clipPath>
+<clipPath id="clip1_35_211">
+<rect width="10" height="3" fill="white" transform="translate(3 6.5)"/>
+</clipPath>
+<clipPath id="clip2_35_211">
+<rect width="10" height="3" fill="white" transform="translate(3 11.5)"/>
+</clipPath>
+</defs>
+</svg>

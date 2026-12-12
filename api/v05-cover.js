@@ -1,11 +1,12 @@
 import {searchCatalogue} from '../lib/music-match.js';
 import {sameOrigin,body,required,sb,uuid,noStore,safeError} from '../lib/supabase.js';
-import {fail} from '../lib/music.js';
+import {fail,json} from '../lib/music.js';
 
 const cache=new Map(),pending=new Map();
 
 async function lookup(title,artist){
-  const x=await searchCatalogue(title,artist,async u=>{const r=await fetch(u,{signal:AbortSignal.timeout(4000),redirect:'error'});if(!r.ok)throw fail(502,'Pochette indisponible');return r.json()},'FR');
+  const x=await searchCatalogue(title,artist,u=>json(u,{redirect:'error'},4000),'FR');
+  if(!x)console.warn('cover no match',JSON.stringify([title,artist]));
   try{
     const p=new URL(x?.artworkUrl100);
     if(p.protocol==='https:'&&p.hostname.endsWith('.mzstatic.com')&&!p.username&&!p.password&&!p.port)return p.href;

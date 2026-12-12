@@ -188,15 +188,50 @@ export function createV1UI({node,button,avatar,formatListen,request,notice,shell
   for(const [track,author] of Object.entries(draft.guesses))if(!ids.has(track)||!candidateIds.has(author))delete draft.guesses[track];
   const save=()=>{try{sessionStorage.setItem('artisong-v1-'+key,JSON.stringify(draft))}catch{}};
   node('h2',rankMode?'Ton classement':'Qui a proposé quoi ?',panel);
-  para(guessMode?(rankMode?'Classe les morceaux et attribue un auteur unique à chacun.':'Associe un seul joueur à chaque morceau. Ton morceau n’est pas dans la liste.'):'Glisse les morceaux ou utilise les flèches. Ton morceau n’est pas dans la liste.',panel);
-  const stack=node('div',null,panel);stack.className='v1-ballot';
-  const draw=()=>{
+  para(guessMode?(rankMode?'Classe les morceaux et attribue un auteur unique à chacun.':'Associe un seul joueur à chaque morceau. Ton morceau n’est pas dans la liste.'):'Glisse les morceaux du meilleur au moins bon.',panel);
+  const stack=node('div',null,panel);stack.className=rankMode?'v1-ballot v1-rankable':'v1-ballot';
+  // A lifted card must not scroll the page under the finger (iOS needs a non-passive listener).
+  stack.addEventListener('touchmove',e=>{if(stack.classList.contains('v1-dragging'))e.preventDefault()},{passive:false});
+  const draw=(focus)=>{
    stack.replaceChildren();
-   const move=(from,to)=>{if(to<0||to>=draft.rank.length||from===to)return;draft.rank.splice(to,0,...draft.rank.splice(from,1));save();draw()};
+   const move=(from,to,keep)=>{if(to<0||to>=draft.rank.length||from===to)return;draft.rank.splice(to,0,...draft.rank.splice(from,1));save();draw(keep?draft.rank[to]:null)};
+   const drag=(wrap,i,y0)=>{
+    const cards=[...stack.querySelectorAll('.v1-vote-card')],rects=cards.map(c=>c.getBoundingClientRect());
+    const gap=rects[1]?rects[1].top-rects[0].bottom:0,size=rects[i].height+gap,mid=rects[i].top+rects[i].height/2;
+    let to=i;stack.classList.add('v1-dragging');wrap.classList.add('v1-lifted');navigator.vibrate?.(10);
+    const onMove=e=>{
+     const dy=e.clientY-y0;wrap.style.transform=`translateY(${dy}px) scale(1.02)`;
+     to=rects.filter((r,j)=>j!==i&&r.top+r.height/2<mid+dy).length;
+     cards.forEach((c,j)=>{if(j!==i)c.style.transform=j>i&&j<=to?`translateY(${-size}px)`:j<i&&j>=to?`translateY(${size}px)`:''});
+    };
+    const end=e=>{
+     removeEventListener('pointermove',onMove);removeEventListener('pointerup',end);removeEventListener('pointercancel',end);
+     stack.classList.remove('v1-dragging');
+     if(e.type==='pointerup'&&to!==i)move(i,to);else{cards.forEach(c=>c.style.transform='');wrap.classList.remove('v1-lifted')}
+    };
+    addEventListener('pointermove',onMove);addEventListener('pointerup',end);addEventListener('pointercancel',end);
+   };
    for(const [i,id] of draft.rank.entries()){
     const song=others.find(t=>t.id===id), wrap=card(stack,'v1-vote-card');wrap.dataset.track=id;
     const row=node('div',null,wrap);row.className='v1-track';
-    if(rankMode)textOnly('v1-rank',String(i+1),row);
+    if(rankMode){
+     const handle=node('button',null,row);handle.type='button';handle.className='v1-handle';handle.append(designIcon('handle'));
+     handle.setAttribute('aria-label',`Déplacer ${song.title}, position ${i+1} sur ${draft.rank.length}. Flèches haut et bas pour changer.`);
+     handle.onkeydown=e=>{const step={ArrowUp:-1,ArrowDown:1}[e.key];if(step){e.preventDefault();move(i,i+step,true)}};
+     if(focus===id)queueMicrotask(()=>handle.focus());
+     // Mouse and handle start at once; elsewhere on the card a short press lifts it so a swipe still scrolls.
+     wrap.onpointerdown=e=>{
+      if(e.button||e.target.closest('a,button:not(.v1-handle),input,.v1-picks'))return;
+      const y0=e.clientY;
+      if(e.pointerType==='mouse'||e.target.closest('.v1-handle')){e.preventDefault();return drag(wrap,i,y0)}
+      const timer=setTimeout(()=>{stop();drag(wrap,i,y0)},220);
+      const stop=()=>{clearTimeout(timer);removeEventListener('pointermove',far);removeEventListener('pointerup',stop);removeEventListener('pointercancel',stop)};
+      const far=m=>{if(Math.abs(m.clientY-y0)>8)stop()};
+      addEventListener('pointermove',far);addEventListener('pointerup',stop);addEventListener('pointercancel',stop);
+     };
+     wrap.oncontextmenu=e=>e.preventDefault();
+     textOnly('v1-rank',String(i+1),row);
+    }
     trackInfo(row,song,!guessMode&&song.author?titleOf(d,song.author):null);formatListen(row,song);
     if(guessMode){
      const picks=node('div',null,wrap);picks.className='v1-picks';picks.setAttribute('role','group');picks.setAttribute('aria-label','Auteur de '+song.title);
@@ -204,20 +239,6 @@ export function createV1UI({node,button,avatar,formatListen,request,notice,shell
       const chosen=draft.guesses[id]===p.id;
       const used=!chosen&&Object.values(draft.guesses).includes(p.id);
       const b=localButton(picks,p.name,()=>{if(chosen)delete draft.guesses[id];else draft.guesses[id]=p.id;save();draw()});b.prepend(person(b,p));b.setAttribute('aria-pressed',String(chosen));b.setAttribute('aria-label',p.name+(used?' · déjà choisi':''));b.disabled=used;if(used)node('small','déjà choisi',b);
-     }
-    }
-    if(rankMode){
-     const arrows=node('div',null,wrap);arrows.className='v1-reorder';
-     const handle=node('button','⠿',arrows);handle.type='button';handle.className='secondary v1-handle';handle.setAttribute('aria-label','Glisser '+song.title);
-     handle.onpointerdown=e=>{e.preventDefault();handle.setPointerCapture(e.pointerId);stack.classList.add('v1-dragging')};
-     handle.onpointerup=e=>{
-      stack.classList.remove('v1-dragging');
-      const to=document.elementFromPoint(e.clientX,e.clientY)?.closest('[data-track]')?.dataset.track;
-      if(to)move(i,draft.rank.indexOf(to));
-     };
-     handle.onpointercancel=()=>stack.classList.remove('v1-dragging');
-     for(const [direction,t] of [[-1,'Monter'],[1,'Descendre']]){
-      const b=localButton(arrows,direction===-1?'↑':'↓',()=>move(i,i+direction));b.setAttribute('aria-label',t+' '+song.title);b.disabled=i+direction<0||i+direction>=draft.rank.length;
      }
     }
    }

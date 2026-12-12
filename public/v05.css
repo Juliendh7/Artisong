@@ -159,10 +159,10 @@ button:focus-visible,a:focus-visible,summary:focus-visible,input:focus-visible,s
 .v1-picks button[aria-pressed=true]{border-color:var(--accent);color:var(--active-text)}
 .v1-picks button:disabled{opacity:.55}
 .v1-picks .avatar{width:24px;height:24px;font-size:12px}
-.v1-reorder{display:flex;gap:5px;justify-content:flex-end}
-.v1-reorder button{min-height:44px;min-width:44px;padding:4px}
-.v1-handle{touch-action:none;cursor:grab}
-.v1-dragging .v1-handle{cursor:grabbing}
+
+
+.v1-ballot .v1-vote-card{padding:10px}.v1-rankable .v1-vote-card{cursor:grab;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;transition:transform .18s ease}.v1-ballot .v1-rank{min-width:24px;font-size:17px;color:var(--muted)}.v1-ballot .v1-vote-card:first-child .v1-rank{color:var(--gold)}.v1-ballot .v1-cover{width:38px;height:38px;border-radius:7px}.v1-handle{display:grid;place-items:center;flex:none;width:24px;min-width:24px;height:44px;margin:0 -4px;padding:0;border:0;background:none;box-shadow:none;touch-action:none;cursor:grab}.v1-dragging .v1-vote-card:not(.v1-lifted){pointer-events:none}.v1-vote-card.v1-lifted{position:relative;z-index:2;transition:none;cursor:grabbing;box-shadow:0 14px 28px #0000004d}
+.v1-dragging,.v1-dragging .v1-handle{cursor:grabbing}
 .v1-wait{text-align:center;justify-items:center;padding:24px 12px}
 .v1-check{display:grid;place-items:center;width:54px;height:54px;border-radius:50%;background:#75d8a120;color:#78d7aa;font-size:30px}
 .v1-winner{display:grid;grid-template-columns:60px minmax(0,1fr);align-items:center;gap:16px;border-color:#ffbd36a0;padding:16px}
