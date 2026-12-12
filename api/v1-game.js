@@ -23,7 +23,7 @@ export default async function(req,res){
     const reservation=await rpc('catalogue',{proof,n,replace});
     if(reservation.allowed){
      try{input.catalogue=await resolveMetadata(input.title,input.artist,process.env.MUSICLINK_API_KEY?.trim());input.proof=proof}catch(e){console.warn('catalogue failed',e.status||e.name)/* The submission and fallback searches remain usable. */}
-    }else console.warn('catalogue quota refused');
+    }
    }
   }
   return res.status(200).json({data:await rpc(cmd,input)});
