@@ -2,7 +2,7 @@ import {sameOrigin,body,required,sb,uuid,noStore,safeError} from '../lib/supabas
 import {fail} from '../lib/music.js';
 import {resolveMetadata} from '../lib/music-resolver.js';
 
-const commands=new Set(['list','get','create','join','start','submit','ballot','exclude','leave','next','end']);
+const commands=new Set(['list','get','create','join','start','submit','ballot','unballot','exclude','leave','next','end']);
 export default async function(req,res){
  noStore(res);
  try{

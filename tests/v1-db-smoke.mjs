@@ -17,6 +17,7 @@ export async function makeTestDb(){
   insert into artisong_private.server_proof values(true,sha256(convert_to(repeat('a',64),'UTF8')));
  `);
  await db.exec(await readFile(new URL('../database/v10-game.sql',import.meta.url),'utf8'));
+ await db.exec(await readFile(new URL('../database/v11-unballot.sql',import.meta.url),'utf8'));
  for(const p of people)await db.query('insert into public.artisong_profiles(id,name,platform) values($1,$2,$3)',[p.id,p.name,p.platform]);
  const rpc=(user,cmd,room=null,payload={})=>db.transaction(async tx=>{
   await tx.exec('set local role authenticated');
@@ -47,10 +48,18 @@ async function run(){
     const state=await rpc(p,'get',id),others=state.tracks.filter(t=>!t.mine);
     const guesses=Object.fromEntries(others.map(t=>[t.id,people[Number(t.title.at(-1))].id]));
     await rpc(p,'ballot',id,{n:1,ranking:mode==='mystery'?[]:others.map(t=>t.id),guesses:mode==='classic'?{}:guesses,versions:Object.fromEntries(others.map(t=>[t.id,t.revision]))});
+    if(p===people[0]){
+     assert.deepEqual((await rpc(people[1],'get',id)).voters,[p.id]);
+     await rpc(p,'unballot',id,{n:1});
+     const back=await rpc(p,'get',id);assert.deepEqual(back.voters,[]);assert.equal(back.myBallot,null);
+     await assert.rejects(rpc(p,'unballot',id,{n:1}),/Aucun bulletin/);
+     await rpc(p,'ballot',id,{n:1,ranking:mode==='mystery'?[]:others.map(t=>t.id),guesses:mode==='classic'?{}:guesses,versions:Object.fromEntries(others.map(t=>[t.id,t.revision]))});
+    }
     if(p!==people[2])assert.equal((await rpc(people[0],'get',id)).phase,'play');
    }
    const end=await rpc(people[0],'get',id);
    assert.equal(end.phase,'results');
+   await assert.rejects(rpc(people[1],'unballot',id,{n:1}),/déjà publiés/);assert.equal(end.voters.length,3);
    assert.equal(end.tracks.filter(t=>t.author).length,3);
    assert.equal(end.results.scores.reduce((a,b)=>a+b.music,0),mode==='mystery'?0:15);
    assert.equal(end.results.scores.reduce((a,b)=>a+b.mystery,0),mode==='classic'?0:6);
@@ -63,6 +72,7 @@ async function run(){
    console.log(mode+': progression, masquage, barème, historique et revanche OK');
   }
   await db.exec(await readFile(new URL('../database/v10-game.sql',import.meta.url),'utf8'));
+  await db.exec(await readFile(new URL('../database/v11-unballot.sql',import.meta.url),'utf8'));
   console.log('Migration réexécutable');
  }finally{await db.close()}
 }

@@ -123,10 +123,10 @@ button:focus-visible,a:focus-visible,summary:focus-visible,input:focus-visible,s
 .v1-back{justify-self:start;min-height:42px}
 .v1-home-room{display:grid;gap:12px;padding:13px}
 .v1-home-room>.secondary{min-height:52px;font-size:15px}
-.v1-steps{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}
-.v1-step{padding:9px 5px;text-align:center;border-radius:12px;border:1px solid #ffffff25;background:linear-gradient(180deg,#ffffff0b,#ffffff02),var(--panel);font-size:12px;color:var(--muted)}
-.v1-step.current{border-color:var(--accent);color:var(--active-text);background:var(--surface)}
-.v1-step.finished{color:#78d7aa;border-color:#78d7aa40}
+
+
+
+
 .v1-modes{display:grid;margin:0;padding:0;border:0;gap:12px;min-width:0}
 .v1-mode{padding:16px;position:relative;cursor:pointer;gap:9px;font-weight:400}
 .v1-mode strong{font-size:18px}
@@ -184,4 +184,25 @@ button:focus-visible,a:focus-visible,summary:focus-visible,input:focus-visible,s
 @media(max-width:819px){
  .v1-flow nav{display:none!important}
  .v1-flow main{padding-bottom:calc(24px + env(safe-area-inset-bottom))}
+}
+
+/* V1.1: players panel (inline on phones and tablets, right column on wide screens) */
+.v1-person-end{display:flex;align-items:center;gap:6px}
+.v1-status.listening{color:#ffd27a}
+.v1-status.done,.v1-status.ready{color:#b1efd1}
+.v1-wait{gap:10px;padding:24px 16px}
+.v1-wait .v1-check{width:76px;height:76px;font-size:38px;border:1px solid #75d8a160}
+.v1-wait progress{max-width:310px}
+.v1-wait p{color:var(--muted);font-size:13px}
+.v1-quit{opacity:.85}
+.v1-aside{display:none}
+@media(min-width:1100px){
+ .app-layout.v1-with-aside{grid-template-columns:208px minmax(0,1fr) 300px}
+ .v1-aside{display:grid;align-content:start;gap:12px;grid-column:3;grid-row:1/span 3;position:sticky;top:24px;align-self:start}
+ .v1-aside h2{font-size:17px}
+ .v1-aside .track-copy>*{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+ .v1-aside .v1-person-end{flex-direction:column;align-items:flex-end;gap:4px}
+ .v1-aside .v1-status{padding:3px 9px;font-size:11px}
+ .v1-aside .v1-person .secondary{min-height:28px;padding:3px 9px;font-size:11px}
+ .v1-with-aside .v1-inline{display:none}
 }
