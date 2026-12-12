@@ -1,17 +1,20 @@
-# Artisong V1 : critères de mise en production
+# Artisong V1
 
-La base de production au départ est la V0.9.2. Cette branche prépare le visuel seulement et ne remplace pas la version de production.
+## Périmètre
 
-## Ce que contient cette branche
+- Nouveaux salons Classique (3/2/1), Mystère (+1 par bonne identification) et Mixte (somme des deux). Accueil et parcours reprennent l’identité du Figma V1.
+- Salon d’attente, invitation par lien, proposition de morceau, bulletin, attente, résultats automatiques et revanche. L’identification n’attribue jamais le même auteur à deux morceaux.
+- Les nouveaux salons utilisent un schéma privé et une seule fonction de jeu accessible aux comptes authentifiés. En Mystère et Mixte, les auteurs et le détail des autres bulletins ne sont pas renvoyés avant la clôture. Les scores et révélations sont calculés côté serveur. Les anciens liens et résultats utilisent toujours leur moteur historique.
+- Le profil musical résume les genres confirmés par le catalogue, sans afficher de pourcentage ni inventer de genre. Une pochette indisponible affiche l’illustration de secours.
 
-Accueil mobile et ordinateur selon le Figma V1 (logo Note, Plus Jakarta Sans, surfaces Liquid Glass, accent et navigation), reprise des salons réels, et récapitulatif de la dernière partie terminée de l'utilisateur. Le classement du récapitulatif utilise le même calcul que la vue de résultats et reconnaît les ex æquo. La carte des genres affiche un état honnête sans données fictives. Invitations, logique de vote, photos de profil et API de production restent en place.
+## Déploiement
 
-## Conditions avant publication de la V1 complète
+1. Vérifier la prévisualisation puis appliquer `database/v10-game.sql` au projet Supabase d’Artisong. La migration est additive, ne réécrit pas les tables historiques et doit rester en place en cas de rollback Vercel.
+2. Vérifier le schéma, les droits et le parcours à deux profils de test avant réutilisation par de vrais participants.
+3. Déployer le commit testé vers le domaine de production et vérifier le parcours et l’historique. En cas d’échec, remettre le déploiement V0.9.2 ; ne pas supprimer les tables V1.
+4. Safari iPhone réel est une vérification complémentaire ; Chromium en largeur mobile ne lui est pas équivalent.
 
-- [ ] Relier les écrans de choix de mode, salon, partie, attente et résultats à de vrais états. Confirmation des libellés, des états vides et des retours arrière sur les deux formats Figma.
-- [x] Coder et tester le barème V1 validé : 3/2/1 pour les trois premiers, un point par bonne identification, somme en Mixte. Les égalités s’affichent ex æquo dans le calcul de référence ; aucun ancien score n’est recalculé.
-- [ ] Relier ce calcul à la persistance et à la clôture atomique des nouveaux bulletins. Le calcul de référence de cette branche n’est pas branché aux parties actuelles.
-- [ ] Pour Mystère et Mixte : séparer les données d'auteur des données de morceau pendant le vote. Les API et les permissions de lecture doivent réellement les masquer avant révélation ; les cacher par CSS ou seulement dans l'interface ne suffit pas. Le serveur valide aussi l'unicité d'un auteur attribué par bulletin, interdit l'auto-attribution et préserve les anciens votes.
-- [ ] Fonder les genres sur des métadonnées fiables ; les valeurs de démonstration de Figma ne sont pas des données utilisateur.
-- [ ] Vérifier sur un environnement de préproduction distinct l'invitation, la participation, le dépôt, le vote, la publication des résultats, la revanche et la conservation de l'historique, avec deux identités de test minimum. Faire également le parcours sur Safari iPhone réel avant d'annoncer ce support.
-- [ ] Confirmer le commit et l'état de la préproduction, puis déployer et rejouer le parcours sans modifier de sessions réelles.
+## Vérification de développement
+
+- `node --test tests/*.test.js` vérifie les API et les règles de référence.
+- `ARTISONG_PGLITE_MODULE=/chemin/vers/pglite/dist/index.js node tests/v1-db-smoke.mjs` exécute la migration et l’intégralité des trois modes sur une base PostgreSQL isolée, sans toucher aux données de production. Les profils et morceaux du test sont fictifs.
