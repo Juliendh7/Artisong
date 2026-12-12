@@ -37,9 +37,12 @@ function brand(parent){
 }
 function shell(){
  app.replaceChildren();app.className=active?'app-layout game-layout':'app-layout home-layout';document.body.classList.toggle('has-profile',!!profile);document.body.classList.toggle('in-game',!!active);
- const header=document.querySelector('header');header.replaceChildren();brand(header);
- if(!profile)return;
+ const header=document.querySelector('header');header.replaceChildren();document.body.classList.toggle('v1-flow',v1.active);
  const go=async v=>{v1.stop();view=v;active=null;rank=[];await render()};
+ if(profile&&v1.active){
+  const home=button(header,null,()=>go('sessions'),true);home.className='header-home';home.setAttribute('aria-label','Revenir à l’accueil');brand(home);
+ }else brand(header);
+ if(!profile)return;
  const face=button(header,null,()=>go('profile'),true);face.className='header-profile';face.setAttribute('aria-label','Ouvrir mon profil');avatar(face,profile.name,profile.avatar);
  const nav=node('nav',null,app);nav.setAttribute('aria-label','Navigation principale');
  const logo=node('div',null,nav);logo.className='sidebar-brand';brand(logo);node('small','Le jeu musical',logo);
