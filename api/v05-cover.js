@@ -1,18 +1,10 @@
-import {searchCatalogue} from '../lib/music-match.js';
+import {findTrack} from '../lib/music-resolver.js';
 import {sameOrigin,body,required,sb,uuid,noStore,safeError} from '../lib/supabase.js';
-import {fail,json} from '../lib/music.js';
+import {fail} from '../lib/music.js';
 
 const cache=new Map(),pending=new Map();
 
-async function lookup(title,artist){
-  const x=await searchCatalogue(title,artist,u=>json(u,{redirect:'error'},4000),'FR');
-  if(!x)console.warn('cover no match',JSON.stringify([title,artist]));
-  try{
-    const p=new URL(x?.artworkUrl100);
-    if(p.protocol==='https:'&&p.hostname.endsWith('.mzstatic.com')&&!p.username&&!p.password&&!p.port)return p.href;
-  }catch{}
-  return null;
-}
+async function lookup(title,artist){return (await findTrack(title,artist))?.cover||null}
 
 function coverFor(title,artist){
   const key=JSON.stringify([title,artist]);

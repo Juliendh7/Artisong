@@ -5,7 +5,7 @@ const descriptions={classic:['Classe les morceaux de tes amis.','3 / 2 / 1 point
 const palette=['#ff7300','#b89af3','#65bee5','#78d7aa','#f1b85d'];
 const titleOf=(p,id)=>p.people.find(x=>x.id===id)?.name||'Participant';
 const formatPoints=n=>n+' '+(n===1?'pt':'pts');
-const coverURL=value=>{try{const u=new URL(value);return u.protocol==='https:'&&u.hostname.endsWith('.mzstatic.com')&&!u.username&&!u.password&&!u.port?u.href:null}catch{return null}};
+const coverURL=value=>{try{const u=new URL(value);return u.protocol==='https:'&&(u.hostname.endsWith('.mzstatic.com')||u.hostname.endsWith('.dzcdn.net'))&&!u.username&&!u.password&&!u.port?u.href:null}catch{return null}};
 export function createV1UI({node,button,avatar,formatListen,request,notice,shell,onHome,app,askText,me,canRender}){
  let id=null,round=null,last='',active=false,draft={key:'',rank:[],guesses:{}},view='home',revision=0;
  const rpc=(cmd,payload={},target=id)=>request(cmd,target,payload);

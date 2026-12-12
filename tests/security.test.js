@@ -52,6 +52,7 @@ test('authorized cover requests share a bounded upstream lookup but still check 
     if(String(u).startsWith(base)){
       authReads++;return json(authReads<=2?[{title:'Cached',artist:'Artist'}]:[]);
     }
+    if(String(u).startsWith('https://api.deezer.com/'))return json({data:[]});
     apple++;
     return json({results:[{kind:'song',trackId:456,trackName:'Cached',artistName:'Artist',artworkUrl100:'https://is1-ssl.mzstatic.com/image.jpg'}]});
   });

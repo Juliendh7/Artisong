@@ -12,14 +12,19 @@ test('Playground Love matches GordonTracks and Gordon Tracks without substitutin
  assert.equal(matchScore('Playground Love (with GordonTracks)','Air',rows[2].trackName,'Air'),-1);
 });
 
-test('a loose free-text miss retries by song title then by artist',async()=>{
- const {searchCatalogue}=await import('../lib/music-match.js');
- const julio={kind:'song',trackId:1,trackName:'Italia',artistName:'Julio Iglesias'},jul={kind:'song',trackId:2,trackName:'Italia',artistName:'JuL'};
+
+test('Deezer gives the cover and link first; MusicLink starts from the Deezer track',async t=>{
+ const {resolveMetadata}=await import('../lib/music-resolver.js');
  const seen=[];
- const hit=await searchCatalogue('italia','Jul',async u=>{seen.push(u.searchParams.get('attribute'));return {results:u.searchParams.get('attribute')==='songTerm'?[julio,jul]:[julio]}});
- assert.equal(hit?.trackId,2);
- assert.deepEqual(seen,[null,'songTerm']);
- const tried=[];
- assert.equal(await searchCatalogue('Destin','Ninho',async u=>{tried.push(u.searchParams.get('term')+'|'+u.searchParams.get('attribute'));return {results:[]}}),null);
- assert.deepEqual(tried,['Destin Ninho|null','Destin|songTerm','Ninho|artistTerm']);
+ t.mock.method(globalThis,'fetch',async u=>{
+  u=new URL(u);seen.push(u.host+u.pathname);
+  const body=u.host==='api.deezer.com'&&u.pathname==='/search'?{data:[{type:'track',id:42,title:'Italia',title_short:'Italia',link:'https://www.deezer.com/track/42',artist:{name:'JuL'},album:{id:7,cover_medium:'https://cdn-images.dzcdn.net/images/cover/x/250x250.jpg'}}]}
+   :u.pathname==='/album/7'?{genres:{data:[{name:'Rap/Hip Hop'}]}}
+   :{success:true,data:[{type:'track',title:'Italia',artist:'JuL',platforms:{spotify:'https://open.spotify.com/track/abc'}}]};
+  assert.equal(u.host==='api.musiclink.one'?u.searchParams.get('platform')+':'+u.searchParams.get('q'):'deezer:42','deezer:42');
+  return new Response(JSON.stringify(body),{status:200,headers:{'content-type':'application/json'}});
+ });
+ const r=await resolveMetadata('italia','Jul','key');
+ assert.deepEqual(r,{links:{spotify:'https://open.spotify.com/track/abc',deezer:'https://www.deezer.com/track/42'},cover:'https://cdn-images.dzcdn.net/images/cover/x/250x250.jpg',genre:'Rap/Hip Hop'});
+ assert.ok(!seen.some(x=>x.startsWith('itunes')));
 });
