@@ -1,0 +1,267 @@
+import {designIcon} from './v1-home.js';
+
+export const modeLabels={classic:'Classique',mystery:'Mystère',mixed:'Mixte'};
+const descriptions={classic:['Classe les morceaux de tes amis.','3 / 2 / 1 point'],mystery:['Retrouve qui a proposé chaque morceau.','+1 par auteur retrouvé'],mixed:['Classe les morceaux et identifie leurs auteurs.','Musique + mystère']};
+const palette=['#ff7300','#b89af3','#65bee5','#78d7aa','#f1b85d'];
+const titleOf=(p,id)=>p.people.find(x=>x.id===id)?.name||'Participant';
+const formatPoints=n=>n+' '+(n===1?'pt':'pts');
+const coverURL=value=>{try{const u=new URL(value);return u.protocol==='https:'&&u.hostname.endsWith('.mzstatic.com')&&!u.username&&!u.password&&!u.port?u.href:null}catch{return null}};
+export function createV1UI({node,button,avatar,formatListen,request,notice,shell,onHome,app,askText,me,canRender}){
+ let id=null,round=null,last='',active=false,draft={key:'',rank:[],guesses:{}},view='home',revision=0;
+ const rpc=(cmd,payload={},target=id)=>request(cmd,target,payload);
+ const localButton=(p,t,act)=>{const b=node('button',t,p);b.type='button';b.className='secondary';b.onclick=act;return b};
+ const textOnly=(cls,txt,p)=>{const a=node('span',txt,p);a.className=cls;return a};
+ const para=(txt,p)=>node('p',txt,p);
+ const person=(p,obj)=>avatar(p,obj?.name||'?',obj?.avatar);
+ const back=async()=>{stop();await onHome()};
+ const stop=()=>{active=false;id=null;round=null;view='home';last='';revision++};
+ const card=(p,cls='')=>{const el=node('div',null,p);el.className='glass-card '+cls;return el};
+ function open(idToOpen,n=null){
+  id=idToOpen;round=n;active=true;view='game';last='';return refresh(true);
+ }
+ async function join(room){
+  await rpc('join',{},room);
+  history.replaceState(null,'',location.pathname);
+  return open(room);
+ }
+ function create(){
+  active=true;view='create';id=null;round=null;shell();
+  const panel=node('section',null,app);panel.className='v1-panel';
+  button(panel,'‹ Retour à l’accueil',back,true).classList.add('v1-back');
+  node('h1','Choisis ton mode',panel);
+  para('Trois façons de jouer avec tes amis.',panel);
+  const modes=node('fieldset',null,panel);modes.className='v1-modes';
+  const legend=node('legend','Mode de jeu',modes);legend.className='visually-hidden';
+  for(const [key,label] of Object.entries(modeLabels)){
+   const box=node('label',null,modes);box.className='glass-card v1-mode';
+   const radio=node('input',null,box);radio.type='radio';radio.name='mode';radio.value=key;radio.checked=key==='classic';
+   node('strong',label,box);
+   textOnly('mode-description',descriptions[key][0],box);textOnly('mode-rule',descriptions[key][1],box);
+  }
+  button(panel,'Créer le salon',async()=>{
+   const title=await askText({title:'Nouveau salon',description:'Donne un nom à ton salon musical.',label:'Nom du salon',submit:'Créer le salon',name:'plus'});
+   if(!title)return;
+   const mode=modes.querySelector('input:checked')?.value||'classic';
+   const result=await rpc('create',{title,mode},null);await open(result.id);
+  });
+ }
+ async function refresh(force=false){
+  if(view!=='game'||!id)return;
+  const generation=revision,target=id;
+  const payload=round?{n:round}:{};
+  const data=await rpc('get',payload,target);
+  if(generation!==revision||id!==target||(!force&&!canRender()))return;
+  const sig=JSON.stringify(data);
+  if(force||sig!==last){
+   if(!force&&(app.querySelector('.v1-track-form:focus-within')||app.querySelector('.v1-dragging')))return;
+   last=sig;render(data);
+  }
+ }
+ function titleIcon(p,name,text){const h=node('h3',text,p);h.prepend(designIcon(name));return h}
+ function genres(p,list){
+  const g=card(p,'insight-card');titleIcon(g,'chart','Ton profil musical');
+  para('Tes genres de prédilection',g);
+  if(!list.length){node('small','Tes genres apparaîtront avec tes premiers morceaux reconnus.',g);return}
+  const colors=node('div',null,g);colors.className='v1-genre-bar';colors.setAttribute('aria-hidden','true');
+  const tags=node('ul',null,g);tags.className='v1-genres';
+  list.forEach((v,i)=>{
+   const color=palette[i%palette.length],segment=node('i',null,colors);
+   segment.style.flexGrow=String(v.count);segment.style.backgroundColor=color;
+   const tag=node('li',null,tags);const dot=textOnly('genre-dot','',tag);dot.style.backgroundColor=color;
+   node('span',v.genre,tag);
+  });
+ }
+ function showCover(p,track){
+  const item=node('div',null,p);item.className='v1-cover';
+  const u=coverURL(track.cover);
+  if(u){const img=node('img',null,item);img.src=u;img.alt='';img.loading='lazy';img.referrerPolicy='no-referrer';img.onerror=()=>img.remove()}
+  return item;
+ }
+ function trackInfo(p,t,credit){
+  showCover(p,t);
+  const copy=node('div',null,p);copy.className='track-copy';
+  const song=node('strong',t.title,copy);song.title=t.title;
+  const artist=node('small',t.artist,copy);artist.title=t.artist;
+  if(credit)node('small',credit,copy);
+  return copy;
+ }
+ function homeRooms(p,rooms,historyView){
+  for(const room of rooms){
+   const results=room.rounds.filter(x=>x.phase==='results');
+   if(historyView?!results.length:room.ended_at||room.away)continue;
+   const box=card(p,'v1-home-room');node('h3',room.title,box);
+   const meta=node('div',null,box);meta.className='room-meta';
+   para(historyView?results.length+' partie'+(results.length===1?'':'s'):room.count+' participant'+(room.count===1?'':'s'),meta);
+   textOnly('mode-badge',modeLabels[room.mode],meta);
+   if(historyView)for(const item of results)button(box,'Partie '+item.n+' · Résultats',()=>open(room.id,item.n),true);
+   else button(box,'Reprendre',()=>open(room.id),true);
+  }
+ }
+ async function recent(p,rooms){
+  const finished=rooms.flatMap(r=>r.rounds.filter(n=>n.phase==='results').map(n=>({r,n}))).sort((a,b)=>String(b.n.closed_at).localeCompare(String(a.n.closed_at)))[0];
+  if(!finished)return false;
+  const {r,n}=finished;
+  let d;try{d=await rpc('get',{n:n.n},r.id)}catch{return false}
+  if(!p.isConnected)return true;
+  const leaders=(d.results?.scores||[]).filter(x=>x.rank===1);
+  if(!leaders.length)return false;
+  const winner=leaders[0],track=d.tracks.find(t=>t.author===winner.player);
+  p.replaceChildren();p.className='last-result';
+  if(track)showCover(p,track);
+  else textOnly('v1-cover','♪',p);
+  const copy=node('div',null,p);copy.className='track-copy';
+  textOnly('winning-label',r.title+' — '+leaders.map(row=>titleOf(d,row.player)).join(', ')+(leaders.length===1?' a gagné':' ex æquo'),copy);
+  if(track){node('strong',track.title,copy);node('small',track.artist,copy)}
+  const more=button(p,null,()=>open(r.id,n.n),true);more.classList.add('result-link');more.setAttribute('aria-label','Voir les résultats de '+r.title);more.append(designIcon('play'));
+  return true;
+ }
+ function render(d){
+  shell();const panel=node('section',null,app);panel.className='v1-panel';
+  const stages=node('div',null,panel);stages.className='v1-steps';stages.setAttribute('aria-label','Étape de la partie');
+  const stepIndex=d.phase==='lobby'?0:d.phase==='play'?1:2;
+  for(const [i,t] of ['Salon','Partie','Résultats'].entries()){
+   const mark=textOnly('v1-step '+(i===stepIndex?'current':i<stepIndex?'finished':''),(i<stepIndex?'✓ ':i===stepIndex?'◉ ':'○ ')+t,stages);
+   if(i===stepIndex)mark.setAttribute('aria-current','step');
+  }
+  const host=d.host===me();
+  const command=async(cmd,payload={})=>{await rpc(cmd,{...payload,n:d.n},d.id);round=null;await refresh(true)};
+  const openLobby=d.phase==='lobby'&&!d.ended;
+  if(openLobby){
+   node('h1',d.title,panel);para('Mode '+modeLabels[d.mode]+' · Partie '+d.n,panel);
+   const invitation=card(panel,'v1-invite');node('h3','Invitation',invitation);
+   const shareLink=new URL(location.pathname,location.origin);shareLink.searchParams.set('room',d.id);
+   const copy=async()=>{await navigator.clipboard.writeText(shareLink.href);notice('Lien copié.')};
+   const actions=node('div',null,invitation);actions.className='v1-invite-actions';
+   button(actions,'Copier le lien',copy,true);
+   button(actions,'Partager',async()=>{if(navigator.share){try{await navigator.share({title:'Artisong',url:shareLink.href});return}catch(e){if(e.name==='AbortError')return}}await copy()},true);
+   para('Partage ce lien avec tes amis.',invitation);
+   node('h2','Participants ('+d.people.length+')',panel);
+   const people=card(panel,'v1-people');
+   for(const p of d.people){
+    const row=node('div',null,people);row.className='v1-person'+(p.id===me()?' self':'');person(row,p);
+    const copy=node('div',null,row);copy.className='track-copy';node('strong',p.name,copy);node('small',p.id===d.host?'Hôte':p.id===me()?'Toi':'Participant',copy);
+    if(host&&p.id!==me())button(row,'Retirer',async()=>{if(confirm('Retirer '+p.name+' de ce salon ? Le lien reste utilisable.'))await command('exclude',{player:p.id})},true);
+    else textOnly('v1-status','● Prêt',row);
+   }
+   if(host){const b=button(panel,'Lancer la partie',()=>command('start'));b.disabled=d.people.length<2;if(b.disabled)para('Il faut au moins deux participants.',panel)}
+   else para('Seul l’hôte peut lancer la partie.',panel);
+  }else if(d.phase==='play'){
+   node('h1','Partie '+d.n+' · '+modeLabels[d.mode],panel);
+   if(!d.player){para('La partie est déjà lancée. Tu pourras participer à la prochaine.',panel);return}
+   para(d.submitted+'/'+d.total+' morceaux proposés',panel);
+   const bar=node('progress',null,panel);bar.max=d.total;bar.value=d.submitted;bar.setAttribute('aria-label','Morceaux proposés');
+   const mine=d.tracks.find(t=>t.mine);
+   const own=card(panel,'v1-own');
+   textOnly('v1-eyebrow','Ta proposition',own);
+   let formParent=own;
+   if(mine){
+    const row=node('div',null,own);row.className='v1-track';trackInfo(row,mine);formatListen(row,mine);
+    if(!d.voted){formParent=node('details',null,own);node('summary','Morceau enregistré · Modifier',formParent)}
+   }
+   if(!mine||!d.voted){
+    const form=node('form',null,formParent);form.className='v1-track-form';
+    const make=(label,value)=>{const l=node('label',label,form),i=node('input',null,l);i.required=true;i.maxLength=160;i.value=value||'';return i};
+    const title=make('Titre',mine?.title),artist=make('Artiste',mine?.artist);
+    const submit=button(form,mine?'Enregistrer la modification':'Proposer mon morceau',async()=>{if(!form.reportValidity())return;await command('submit',{title:title.value.trim(),artist:artist.value.trim(),replace:!!mine})});
+    submit.type='submit';form.onsubmit=e=>{e.preventDefault();if(e.submitter!==submit)submit.click()};
+   }
+   if(d.myBallot){
+    const waiting=card(panel,'v1-wait');
+    textOnly('v1-check','✓',waiting);node('h2','Bulletin enregistré',waiting);
+    para(d.voted+'/'+d.total+' joueurs ont validé. Les résultats s’afficheront automatiquement.',waiting);
+   }else showBallot(panel,d,command);
+   if(host)for(const p of d.people.filter(x=>x.id!==me()))button(panel,'Retirer '+p.name,async()=>{if(confirm('Retirer '+p.name+' de cette partie ?'))await command('exclude',{player:p.id})},true).classList.add('v1-back');
+  }else if(d.phase==='results'){
+   node('h1','Les résultats',panel);para('Tous les bulletins ont été enregistrés.',panel);showResults(panel,d);
+   if(!d.ended&&host&&d.n===d.current)button(panel,'Lancer la partie suivante',()=>command('next'));
+   if(!d.ended&&d.n!==d.current)button(panel,'Reprendre le salon',async()=>{round=null;await refresh(true)},true);
+  }else{node('h1','Partie interrompue',panel);para('Les résultats des parties terminées restent dans l’historique.',panel)}
+  if(!d.ended&&d.n===d.current)button(panel,host?'Fermer le salon':'Quitter le salon',async()=>{if(confirm(host?'Fermer le salon et conserver ses résultats ?':'Quitter ce salon ?')){await rpc(host?'end':'leave',{n:d.n},d.id);await back()}},true).classList.add('v1-back');
+ }
+ function showBallot(panel,d,command){
+  const rankMode=d.mode!=='mystery',guessMode=d.mode!=='classic',others=d.tracks.filter(t=>!t.mine);
+  if(!others.length)return;
+  const key=d.id+':'+d.n;const ids=new Set(others.map(t=>t.id)), candidates=d.people.filter(x=>x.id!==me());
+  if(draft.key!==key){let saved;try{saved=JSON.parse(sessionStorage.getItem('artisong-v1-'+key)||'null')}catch{}draft={key,rank:Array.isArray(saved?.rank)?saved.rank:[],guesses:saved?.guesses&&typeof saved.guesses==='object'?saved.guesses:{}}}
+  draft.rank=draft.rank.filter(t=>ids.has(t));for(const t of others)if(!draft.rank.includes(t.id))draft.rank.push(t.id);
+  const candidateIds=new Set(candidates.map(x=>x.id));
+  for(const [track,author] of Object.entries(draft.guesses))if(!ids.has(track)||!candidateIds.has(author))delete draft.guesses[track];
+  const save=()=>{try{sessionStorage.setItem('artisong-v1-'+key,JSON.stringify(draft))}catch{}};
+  node('h2',rankMode?'Ton classement':'Qui a proposé quoi ?',panel);
+  para(guessMode?(rankMode?'Classe les morceaux et attribue un auteur unique à chacun.':'Associe un seul joueur à chaque morceau. Ton morceau n’est pas dans la liste.'):'Glisse les morceaux ou utilise les flèches. Ton morceau n’est pas dans la liste.',panel);
+  const stack=node('div',null,panel);stack.className='v1-ballot';
+  const draw=()=>{
+   stack.replaceChildren();
+   const move=(from,to)=>{if(to<0||to>=draft.rank.length||from===to)return;draft.rank.splice(to,0,...draft.rank.splice(from,1));save();draw()};
+   for(const [i,id] of draft.rank.entries()){
+    const song=others.find(t=>t.id===id), wrap=card(stack,'v1-vote-card');wrap.dataset.track=id;
+    const row=node('div',null,wrap);row.className='v1-track';
+    if(rankMode)textOnly('v1-rank',String(i+1),row);
+    trackInfo(row,song,!guessMode&&song.author?titleOf(d,song.author):null);formatListen(row,song);
+    if(guessMode){
+     const picks=node('div',null,wrap);picks.className='v1-picks';picks.setAttribute('role','group');picks.setAttribute('aria-label','Auteur de '+song.title);
+     for(const p of candidates){
+      const chosen=draft.guesses[id]===p.id;
+      const used=!chosen&&Object.values(draft.guesses).includes(p.id);
+      const b=localButton(picks,p.name,()=>{if(chosen)delete draft.guesses[id];else draft.guesses[id]=p.id;save();draw()});b.prepend(person(b,p));b.setAttribute('aria-pressed',String(chosen));b.setAttribute('aria-label',p.name+(used?' · déjà choisi':''));b.disabled=used;if(used)node('small','déjà choisi',b);
+     }
+    }
+    if(rankMode){
+     const arrows=node('div',null,wrap);arrows.className='v1-reorder';
+     const handle=node('button','⠿',arrows);handle.type='button';handle.className='secondary v1-handle';handle.setAttribute('aria-label','Glisser '+song.title);
+     handle.onpointerdown=e=>{e.preventDefault();handle.setPointerCapture(e.pointerId);stack.classList.add('v1-dragging')};
+     handle.onpointerup=e=>{
+      stack.classList.remove('v1-dragging');
+      const to=document.elementFromPoint(e.clientX,e.clientY)?.closest('[data-track]')?.dataset.track;
+      if(to)move(i,draft.rank.indexOf(to));
+     };
+     handle.onpointercancel=()=>stack.classList.remove('v1-dragging');
+     for(const [direction,t] of [[-1,'Monter'],[1,'Descendre']]){
+      const b=localButton(arrows,direction===-1?'↑':'↓',()=>move(i,i+direction));b.setAttribute('aria-label',t+' '+song.title);b.disabled=i+direction<0||i+direction>=draft.rank.length;
+     }
+    }
+   }
+   const send=button(stack,'Enregistrer mon bulletin',()=>command('ballot',{ranking:rankMode?draft.rank:[],guesses:guessMode?draft.guesses:{},versions:Object.fromEntries(others.map(t=>[t.id,t.revision]))}));
+   send.disabled=d.submitted!==d.total||(guessMode&&Object.keys(draft.guesses).length<others.length);
+   if(d.submitted!==d.total)para('Tu pourras valider quand tous les morceaux seront proposés.',stack);
+  };
+  draw();
+ }
+ function showResults(panel,d){
+  const scores=d.results?.scores||[],best=scores.filter(s=>s.rank===1);
+  if(best.length){
+   const hero=card(panel,'v1-winner');person(hero,d.people.find(p=>p.id===best[0].player));
+   const words=node('div',null,hero);words.className='track-copy';
+   textOnly('v1-eyebrow',best.length===1?'Vainqueur de la partie':'Vainqueurs ex æquo',words);
+   node('h2',best.map(x=>titleOf(d,x.player)).join(', '),words);
+   textOnly('v1-score',formatPoints(best[0].total),words);
+  }
+  const sections=node('div',null,panel);sections.className='v1-result-sections';
+  if(d.mode!=='mystery'){
+   const scoresMusic=[...scores].sort((a,b)=>b.music-a.music);
+   const music=card(sections,'v1-result-card');node('h2',d.mode==='classic'?'Classement final':'Classement musical',music);
+   for(const s of scoresMusic){
+    const song=d.tracks.find(t=>t.author===s.player);if(!song)continue;
+    const row=node('div',null,music);row.className='v1-result-row '+(s.player===me()?'self':'');
+    textOnly('v1-rank',String(1+scoresMusic.findIndex(x=>x.music===s.music)),row);
+    trackInfo(row,song,s.player===me()?'Toi':titleOf(d,s.player));textOnly('v1-score',formatPoints(s.music),row);
+   }
+  }
+  if(d.mode!=='classic'){
+   const reveal=card(sections,'v1-result-card');node('h2','Révélation des auteurs',reveal);
+   for(const track of d.tracks){
+    const row=node('div',null,reveal);row.className='v1-reveal-row '+(track.author===me()?'self':'');
+    trackInfo(row,track,track.author===me()?'Toi':titleOf(d,track.author));
+    const hits=node('div',null,row);hits.className='room-faces';const found=d.results.discovery[track.id]||[];
+    for(const id of found){const p=d.people.find(x=>x.id===id);person(hits,p).title=(p?.name||'Participant')+' a trouvé'}
+    if(!found.length)node('small','Personne n’a trouvé',hits);
+   }
+   const final=card(sections,'v1-result-card');node('h2','Classement final',final);
+   for(const s of scores){
+    const row=node('div',null,final);row.className='v1-result-row '+(s.player===me()?'self':'');
+    textOnly('v1-rank',String(s.rank),row);person(row,d.people.find(p=>p.id===s.player));node('strong',s.player===me()?'Toi':titleOf(d,s.player),row);textOnly('v1-score',formatPoints(s.total),row);
+   }
+  }
+ }
+ return {get active(){return active},stop,create,join,open,homeRooms,genres,recent,refresh};
+}

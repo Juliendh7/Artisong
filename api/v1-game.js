@@ -1,0 +1,31 @@
+import {sameOrigin,body,required,sb,uuid,noStore,safeError} from '../lib/supabase.js';
+import {fail} from '../lib/music.js';
+import {resolveMetadata} from '../lib/music-resolver.js';
+
+const commands=new Set(['list','get','create','join','start','submit','ballot','exclude','leave','next','end']);
+export default async function(req,res){
+ noStore(res);
+ try{
+  if(req.method!=='POST')throw fail(405,'Méthode interdite');
+  sameOrigin(req);
+  const {cmd,room=null,payload={}}=body(req);
+  if(!commands.has(cmd)||(['list','create'].includes(cmd)?room!==null:typeof room!=='string'||!uuid.test(room))||!payload||typeof payload!=='object'||Array.isArray(payload))throw fail(400,'Requête invalide');
+  const auth=await required(req,res);
+  const rpc=(cmd,payload)=>sb('/rest/v1/rpc/artisong_game_v1','POST',{cmd,room,payload},auth.access);
+  let input=payload;
+  if(cmd==='submit'){
+   const {title,artist,n}=payload;
+   const replace=payload.replace===true;
+   if(typeof title!=='string'||typeof artist!=='string'||!title.trim()||!artist.trim()||title.trim().length>160||artist.trim().length>160||!Number.isInteger(n)||n<1||n>100)throw fail(400,'Titre, artiste et partie requis');
+   input={title:title.trim(),artist:artist.trim(),n,replace};
+   const proof=process.env.ARTISONG_SERVER_PROOF;
+   if(/^[a-f0-9]{64}$/.test(proof||'')){
+    const reservation=await rpc('catalogue',{proof,n,replace});
+    if(reservation.allowed){
+     try{input.catalogue=await resolveMetadata(input.title,input.artist,process.env.MUSICLINK_API_KEY?.trim());input.proof=proof}catch{/* The submission and fallback searches remain usable. */}
+    }
+   }
+  }
+  return res.status(200).json({data:await rpc(cmd,input)});
+ }catch(e){return safeError(res,e)}
+}
