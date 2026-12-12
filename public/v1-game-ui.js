@@ -6,9 +6,10 @@ const palette=['#ff7300','#b89af3','#65bee5','#78d7aa','#f1b85d'];
 const titleOf=(p,id)=>p.people.find(x=>x.id===id)?.name||'Participant';
 const formatPoints=n=>n+' '+(n===1?'pt':'pts');
 const coverURL=value=>{try{const u=new URL(value);return u.protocol==='https:'&&u.hostname.endsWith('.mzstatic.com')&&!u.username&&!u.password&&!u.port?u.href:null}catch{return null}};
-export function createV1UI({node,button,avatar,formatListen,request,notice,shell,onHome,app,askText,me}){
+export function createV1UI({node,button,avatar,formatListen,request,notice,shell,onHome,app,askText,me,canRender}){
  let id=null,round=null,last='',active=false,draft={key:'',rank:[],guesses:{}},view='home',revision=0;
  const rpc=(cmd,payload={},target=id)=>request(cmd,target,payload);
+ const localButton=(p,t,act)=>{const b=node('button',t,p);b.type='button';b.className='secondary';b.onclick=act;return b};
  const textOnly=(cls,txt,p)=>{const a=node('span',txt,p);a.className=cls;return a};
  const para=(txt,p)=>node('p',txt,p);
  const person=(p,obj)=>avatar(p,obj?.name||'?',obj?.avatar);
@@ -49,7 +50,7 @@ export function createV1UI({node,button,avatar,formatListen,request,notice,shell
   const generation=revision,target=id;
   const payload=round?{n:round}:{};
   const data=await rpc('get',payload,target);
-  if(generation!==revision||id!==target)return;
+  if(generation!==revision||id!==target||(!force&&!canRender()))return;
   const sig=JSON.stringify(data);
   if(force||sig!==last){
    if(!force&&(app.querySelector('.v1-track-form:focus-within')||app.querySelector('.v1-dragging')))return;
@@ -202,7 +203,7 @@ export function createV1UI({node,button,avatar,formatListen,request,notice,shell
      for(const p of candidates){
       const chosen=draft.guesses[id]===p.id;
       const used=!chosen&&Object.values(draft.guesses).includes(p.id);
-      const b=button(picks,p.name,async()=>{if(chosen)delete draft.guesses[id];else draft.guesses[id]=p.id;save();draw()},true);b.prepend(person(b,p));b.setAttribute('aria-pressed',String(chosen));b.setAttribute('aria-label',p.name+(used?' · déjà choisi':''));b.disabled=used;if(used)node('small','déjà choisi',b);
+      const b=localButton(picks,p.name,()=>{if(chosen)delete draft.guesses[id];else draft.guesses[id]=p.id;save();draw()});b.prepend(person(b,p));b.setAttribute('aria-pressed',String(chosen));b.setAttribute('aria-label',p.name+(used?' · déjà choisi':''));b.disabled=used;if(used)node('small','déjà choisi',b);
      }
     }
     if(rankMode){
@@ -216,7 +217,7 @@ export function createV1UI({node,button,avatar,formatListen,request,notice,shell
      };
      handle.onpointercancel=()=>stack.classList.remove('v1-dragging');
      for(const [direction,t] of [[-1,'Monter'],[1,'Descendre']]){
-      const b=button(arrows,direction===-1?'↑':'↓',async()=>move(i,i+direction),true);b.setAttribute('aria-label',t+' '+song.title);b.disabled=i+direction<0||i+direction>=draft.rank.length;
+      const b=localButton(arrows,direction===-1?'↑':'↓',()=>move(i,i+direction));b.setAttribute('aria-label',t+' '+song.title);b.disabled=i+direction<0||i+direction>=draft.rank.length;
      }
     }
    }

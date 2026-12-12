@@ -177,7 +177,8 @@ async function v1Request(cmd,room,payload){
  await ensureSession();
  return (await apiCall('/api/v1-game',{cmd,room,payload},cmd==='submit'?42000:20000)).data;
 }
-const v1=createV1UI({node,button,avatar,formatListen:listen,request:v1Request,notice:t=>{error.textContent=t},shell,onHome:render,app,askText,me:()=>profile?.id});
+const v1=createV1UI({node,button,avatar,formatListen:listen,request:v1Request,notice:t=>{error.textContent=t},shell,onHome:render,app,askText,me:()=>profile?.id,canRender:()=>!busy});
 async function start(){try{let legacy;try{legacy=JSON.parse(localStorage.getItem(storage)||'null')?.refresh_token}catch{}auth=await apiCall('/api/session',{op:'bootstrap',legacy});if(auth?.user){try{localStorage.removeItem(storage)}catch{}const p=await rows('profiles','&id=eq.'+auth.user.id);profile=p[0]||null}else auth=null;if(profile&&v1Invite){try{const target=v1Invite;v1Invite=null;await v1.join(target);return}catch(e){error.textContent=e.message;history.replaceState(null,'',location.pathname)}}if(profile&&invite){try{await join(invite)}catch(e){error.textContent=e.message;invite=null;history.replaceState(null,'',location.pathname)}}await render()}catch(e){error.textContent=e.message;app.replaceChildren();button(app,'Réessayer',start)}}start();
-setInterval(async()=>{if(busy||!v1.active||document.hidden||document.activeElement?.matches('input,select,textarea'))return;busy=true;try{await v1.refresh()}catch(e){error.textContent=e.message}finally{busy=false}},4500);
+let pollingV1=false;
+setInterval(async()=>{if(busy||pollingV1||!v1.active||document.hidden||document.activeElement?.matches('input,select,textarea'))return;pollingV1=true;try{await v1.refresh()}catch(e){if(v1.active&&!busy)error.textContent=e.message}finally{pollingV1=false}},4500);
 setInterval(async()=>{if(busy||!active||!profile||document.hidden||dragging||document.activeElement?.matches('input,select,textarea'))return;busy=true;try{const data=await readScreen();if(signature(data)!==snapshot)await render(data)}catch(e){error.textContent=e.message}finally{busy=false}},8000);
