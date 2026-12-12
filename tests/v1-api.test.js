@@ -25,9 +25,11 @@ test('V1 API submits normal form and ignores caller supplied catalogue and proof
  const f=t.mock.method(globalThis,'fetch',async(u,o)=>{
   assert.match(u,/\/rpc\/artisong_game_v1$/);
   assert.equal(o.headers.Authorization,'Bearer '+token);
-  assert.deepEqual(JSON.parse(o.body),{cmd:'submit',room:id,payload:{title:'Track',artist:'Artist',n:1,replace:false}});
+  const sent=JSON.parse(o.body);
+  if(sent.cmd==='get'){assert.deepEqual(sent,{cmd:'get',room:id,payload:{}});return new Response(JSON.stringify({id,phase:'play'}))}
+  assert.deepEqual(sent,{cmd:'submit',room:id,payload:{title:'Track',artist:'Artist',n:1,replace:false}});
   return new Response(JSON.stringify({id}));
  });
  const r=await call({cmd:'submit',room:id,payload:{title:' Track ',artist:'Artist',n:1,proof:'not-trusted',catalogue:{genre:'unverified'}}});
- assert.deepEqual(r.params,{data:{id}});assert.equal(f.mock.callCount(),1);
+ assert.deepEqual(r.params,{data:{id,phase:'play'}});assert.equal(f.mock.callCount(),2);
 });

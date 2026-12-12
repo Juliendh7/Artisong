@@ -17,13 +17,13 @@ export function createV1UI({node,button,avatar,formatListen,request,notice,shell
  const back=async()=>{stop();await onHome()};
  const stop=()=>{active=false;id=null;round=null;view='home';last='';revision++};
  const card=(p,cls='')=>{const el=node('div',null,p);el.className='glass-card '+cls;return el};
- function open(idToOpen,n=null){
-  id=idToOpen;round=n;active=true;view='game';last='';return refresh(true);
+ function open(idToOpen,n=null,fresh=null){
+  id=idToOpen;round=n;active=true;view='game';last='';return refresh(true,fresh);
  }
  async function join(room){
-  await rpc('join',{},room);
+  const fresh=await rpc('join',{},room);
   history.replaceState(null,'',location.pathname);
-  return open(room);
+  return open(room,null,fresh);
  }
  function create(){
   active=true;view='create';id=null;round=null;shell();
@@ -43,14 +43,15 @@ export function createV1UI({node,button,avatar,formatListen,request,notice,shell
    const title=await askText({title:'Nouveau salon',description:'Donne un nom à ton salon musical.',label:'Nom du salon',submit:'Créer le salon',name:'plus'});
    if(!title)return;
    const mode=modes.querySelector('input:checked')?.value||'classic';
-   const result=await rpc('create',{title,mode},null);await open(result.id);
+   const result=await rpc('create',{title,mode},null);await open(result.id,null,result);
   });
  }
- async function refresh(force=false){
+ // fresh: the room state an action already returned, so no extra request is needed.
+ async function refresh(force=false,fresh=null){
   if(view!=='game'||!id)return;
   const generation=revision,target=id;
   const payload=round?{n:round}:{};
-  const data=await rpc('get',payload,target);
+  const data=fresh?.phase&&fresh.id===target&&!round?fresh:await rpc('get',payload,target);
   if(generation!==revision||id!==target||(!force&&!canRender()))return;
   const sig=JSON.stringify(data);
   if(force||sig!==last){
@@ -134,7 +135,7 @@ export function createV1UI({node,button,avatar,formatListen,request,notice,shell
  function render(d){
   shell();
   const host=d.host===me(),voted=new Set(d.voters||[]);
-  const command=async(cmd,payload={})=>{await rpc(cmd,{...payload,n:d.n},d.id);round=null;await refresh(true)};
+  const command=async(cmd,payload={})=>{const fresh=await rpc(cmd,{...payload,n:d.n},d.id);round=null;await refresh(true,fresh)};
   const board=d.phase==='results'||(d.phase==='play'&&!!d.myBallot);
   app.classList.add('v1-with-aside');
   const screen=d.id+':'+d.n+':'+d.phase+':'+board;if(screen!==lastScreen){lastScreen=screen;app.classList.add('screen-enter')}

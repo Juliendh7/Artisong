@@ -11,7 +11,7 @@ export default async function(req,res){
   const {cmd,room=null,payload={}}=body(req);
   if(!commands.has(cmd)||(['list','create','find'].includes(cmd)?room!==null:typeof room!=='string'||!uuid.test(room))||!payload||typeof payload!=='object'||Array.isArray(payload)||(cmd==='find'&&!/^\s*art[a-z0-9]{4}\s*$/i.test(String(payload.code))))throw fail(400,'Requête invalide');
   const auth=await required(req,res);
-  const rpc=(cmd,payload)=>sb('/rest/v1/rpc/artisong_game_v1','POST',{cmd,room,payload},auth.access);
+  const rpc=(cmd,payload,target=room)=>sb('/rest/v1/rpc/artisong_game_v1','POST',{cmd,room:target,payload},auth.access);
   let input=payload;
   if(cmd==='submit'){
    const {title,artist,n}=payload;
@@ -26,6 +26,9 @@ export default async function(req,res){
     }
    }
   }
-  return res.status(200).json({data:await rpc(cmd,input)});
+  const result=await rpc(cmd,input);
+  // Room actions answer with the fresh room, saving the client a second round trip; 'get' carries the id callers need.
+  if(['create','join','start','submit','ballot','unballot','exclude','next'].includes(cmd)){try{return res.status(200).json({data:await rpc('get',{},result.id)})}catch{/* The action succeeded; the client refreshes on its own. */}}
+  return res.status(200).json({data:result});
  }catch(e){return safeError(res,e)}
 }
