@@ -217,3 +217,14 @@ button:focus-visible,a:focus-visible,summary:focus-visible,input:focus-visible,s
 /* iPhone home-screen app: the status bar is translucent, so keep the header below it and paint the full screen. */
 body{min-height:100lvh}
 @media(max-width:819px){body main{padding-top:calc(20px + env(safe-area-inset-top))}}
+
+/* V1.3: smoother screen changes, gold winner card, confetti, music notes on "Créer un salon" */
+@keyframes screenIn{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+.screen-enter>:not(nav){animation:screenIn .32s cubic-bezier(.2,.7,.2,1) both}
+.screen-enter>aside{animation-delay:.06s}
+.v1-winner{background:linear-gradient(135deg,#ffd36b,#ffbd36 45%,#e9a020);border-color:#ffd36b;color:#2a1a00;box-shadow:0 10px 26px #ffbd3633}
+.v1-winner .v1-eyebrow,.v1-winner .v1-score,.v1-winner h2{color:#2a1a00}
+.v1-winner .avatar{background:#2a1a00;color:#ffd36b;border-color:#2a1a00}
+.confetti{position:fixed;inset:0;pointer-events:none;z-index:60;overflow:hidden}
+.confetti i{position:absolute;top:-16px;width:8px;height:14px;border-radius:2px;animation:confettiFall linear forwards}
+@keyframes confettiFall{to{transform:translate(var(--x),106vh) rotate(var(--r))}}

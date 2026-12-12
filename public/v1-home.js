@@ -1,4 +1,4 @@
-const files={brand:'imgANote',home:'imgIconeHome',history:'imgIconeHistory',profile:'imgIconeProfile',play:'imgIconePlay',join:'imgIconeJoin',trophy:'imgIconeTrophy',chart:'imgIconeChart',handle:'imgIconePoignee'};
+const files={brand:'imgANote',home:'imgIconeHome',history:'imgIconeHistory',profile:'imgIconeProfile',play:'imgIconePlay',join:'imgIconeJoin',trophy:'imgIconeTrophy',chart:'imgIconeChart',handle:'imgIconePoignee',note:'imgIconeNote'};
 export function designIcon(name){const el=document.createElement('img');el.src='/v1/'+files[name]+'.svg';el.alt='';el.className='design-icon design-'+name;el.setAttribute('aria-hidden','true');return el}
 export function rankTracks(tracks,votes,requiresCurrentRevisions){
   const valid=new Map();

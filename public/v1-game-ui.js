@@ -8,7 +8,7 @@ const titleOf=(p,id)=>p.people.find(x=>x.id===id)?.name||'Participant';
 const formatPoints=n=>n+' '+(n===1?'pt':'pts');
 const coverURL=value=>{try{const u=new URL(value);return u.protocol==='https:'&&(u.hostname.endsWith('.mzstatic.com')||u.hostname.endsWith('.dzcdn.net'))&&!u.username&&!u.password&&!u.port?u.href:null}catch{return null}};
 export function createV1UI({node,button,avatar,formatListen,request,notice,shell,onHome,app,askText,me,canRender}){
- let id=null,round=null,last='',active=false,draft={key:'',rank:[],guesses:{}},view='home',revision=0;
+ let lastScreen='',id=null,round=null,last='',active=false,draft={key:'',rank:[],guesses:{}},view='home',revision=0;
  const rpc=(cmd,payload={},target=id)=>request(cmd,target,payload);
  const localButton=(p,t,act)=>{const b=node('button',t,p);b.type='button';b.className='secondary';b.onclick=act;return b};
  const textOnly=(cls,txt,p)=>{const a=node('span',txt,p);a.className=cls;return a};
@@ -137,6 +137,7 @@ export function createV1UI({node,button,avatar,formatListen,request,notice,shell
   const command=async(cmd,payload={})=>{await rpc(cmd,{...payload,n:d.n},d.id);round=null;await refresh(true)};
   const board=d.phase==='results'||(d.phase==='play'&&!!d.myBallot);
   app.classList.add('v1-with-aside');
+  const screen=d.id+':'+d.n+':'+d.phase+':'+board;if(screen!==lastScreen){lastScreen=screen;app.classList.add('screen-enter')}
   if(!d.ended)sidebarRoom({id:d.id,title:d.title,code:d.code,faces:d.people.slice(0,4)});
   const panel=node('section',null,app);panel.className='v1-panel';
   const aside=node('aside',null,app);aside.className='v1-aside';aside.setAttribute('aria-label','Joueurs du salon');
@@ -192,11 +193,20 @@ export function createV1UI({node,button,avatar,formatListen,request,notice,shell
    button(panel,d.mode==='mystery'?'‹ Modifier mon bulletin':'‹ Modifier mon classement',()=>command('unballot'),true).classList.add('v1-back');
   }else if(d.phase==='results'){
    node('h1','Les résultats',panel);para('Tous les bulletins ont été enregistrés.',panel);showResults(panel,d);
+   const shown='artisong-confetti-'+d.id+':'+d.n;
+   if(d.results?.scores?.some(s=>s.rank===1&&s.player===me())&&!sessionStorage.getItem(shown)){try{sessionStorage.setItem(shown,'1')}catch{}confetti()}
    if(!d.ended&&host&&d.n===d.current)button(panel,'Lancer la partie suivante',()=>command('next'));
    if(!d.ended&&d.n!==d.current)button(panel,'Reprendre le salon',async()=>{round=null;await refresh(true)},true);
    home();
   }else{node('h1','Partie interrompue',panel);para('Les résultats des parties terminées restent dans l’historique.',panel);home()}
   if(!d.ended&&d.n===d.current)button(panel,host?'Fermer le salon':'Quitter le salon',async()=>{if(confirm(host?'Fermer le salon et conserver ses résultats ?':'Quitter ce salon ?')){await rpc(host?'end':'leave',{n:d.n},d.id);await back()}},true).classList.add('v1-back','v1-quit');
+ }
+ // Winner celebration; the global reduced-motion rule also stops the animation.
+ function confetti(){
+  if(matchMedia('(prefers-reduced-motion: reduce)').matches)return;
+  const box=node('div',null,document.body);box.className='confetti';box.setAttribute('aria-hidden','true');
+  for(let i=0;i<90;i++){const s=node('i',null,box);s.style.left=Math.random()*100+'%';s.style.background=palette[i%palette.length];s.style.animationDelay=Math.random()*.7+'s';s.style.animationDuration=2.2+Math.random()*1.6+'s';s.style.setProperty('--x',Math.round(Math.random()*160-80)+'px');s.style.setProperty('--r',Math.round(Math.random()*720-360)+'deg')}
+  setTimeout(()=>box.remove(),5000);
  }
  function players(p,d,host,command,voted){
   node('h2','Joueurs ('+d.people.length+')',p);

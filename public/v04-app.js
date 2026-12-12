@@ -35,8 +35,9 @@ function brand(parent){
  const tile=node('span',null,wrap);tile.className='brand-tile';tile.append(designIcon('brand'));
  node('span','artisong',wrap);return wrap;
 }
+let lastShell='';
 function shell(){
- app.replaceChildren();app.className=active?'app-layout game-layout':'app-layout home-layout';document.body.classList.toggle('has-profile',!!profile);document.body.classList.toggle('in-game',!!active);
+ app.replaceChildren();app.className=active?'app-layout game-layout':'app-layout home-layout';const screenKey=view+':'+active;if(!v1.active&&screenKey!==lastShell)app.classList.add('screen-enter');lastShell=v1.active?'':screenKey;document.body.classList.toggle('has-profile',!!profile);document.body.classList.toggle('in-game',!!active);
  const header=document.querySelector('header');header.replaceChildren();document.body.classList.toggle('v1-flow',v1.active);
  const go=async v=>{v1.stop();view=v;active=null;rank=[];await render()};
  if(profile&&v1.active){
@@ -98,7 +99,7 @@ async function renderHome(sessions,myMemberships){
   node('h2','Une nouvelle partie ?',actions);
   node('p','Invite tes amis et découvre leurs goûts musicaux.',actions);
   const create=button(actions,'Créer un salon',async()=>v1.create());
-  create.prepend(designIcon('play'));
+  create.prepend(designIcon('note'));create.append(designIcon('note'));create.classList.add('create-room');
   const joinButton=button(actions,'Rejoindre un salon',async()=>{
    const raw=await askText({title:'Rejoindre un salon',description:'Saisis le code de ton hôte (par exemple ART7K2Q) ou colle son lien d’invitation.',label:'Code ou lien du salon',max:1000,submit:'Rejoindre',name:'group'});
    if(!raw?.trim())return;
