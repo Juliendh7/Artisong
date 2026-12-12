@@ -47,7 +47,7 @@
       ]
     }
   ],
-  "buildCommand": "node --test tests/security.test.js tests/v1-home.test.js",
+  "buildCommand": "node --test tests/security.test.js tests/v1-home.test.js tests/v1-scoring.test.js",
   "regions": [
     "dub1"
   ]

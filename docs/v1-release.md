@@ -9,7 +9,8 @@ Accueil mobile et ordinateur selon le Figma V1 (logo Note, Plus Jakarta Sans, su
 ## Conditions avant publication de la V1 complète
 
 - [ ] Relier les écrans de choix de mode, salon, partie, attente et résultats à de vrais états. Confirmation des libellés, des états vides et des retours arrière sur les deux formats Figma.
-- [ ] Définir les règles de score par mode (la maquette Classique montre 3/2/1, tandis que le mode existant attribue des points selon la taille de la liste). Préserver le calcul des anciennes parties.
+- [x] Coder et tester le barème V1 validé : 3/2/1 pour les trois premiers, un point par bonne identification, somme en Mixte. Les égalités s’affichent ex æquo dans le calcul de référence ; aucun ancien score n’est recalculé.
+- [ ] Relier ce calcul à la persistance et à la clôture atomique des nouveaux bulletins. Le calcul de référence de cette branche n’est pas branché aux parties actuelles.
 - [ ] Pour Mystère et Mixte : séparer les données d'auteur des données de morceau pendant le vote. Les API et les permissions de lecture doivent réellement les masquer avant révélation ; les cacher par CSS ou seulement dans l'interface ne suffit pas. Le serveur valide aussi l'unicité d'un auteur attribué par bulletin, interdit l'auto-attribution et préserve les anciens votes.
 - [ ] Fonder les genres sur des métadonnées fiables ; les valeurs de démonstration de Figma ne sont pas des données utilisateur.
 - [ ] Vérifier sur un environnement de préproduction distinct l'invitation, la participation, le dépôt, le vote, la publication des résultats, la revanche et la conservation de l'historique, avec deux identités de test minimum. Faire également le parcours sur Safari iPhone réel avant d'annoncer ce support.
