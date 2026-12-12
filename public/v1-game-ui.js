@@ -152,12 +152,16 @@ export function createV1UI({node,button,avatar,formatListen,request,notice,shell
    const mine=d.tracks.find(t=>t.mine);
    const own=card(panel,'v1-own');
    textOnly('v1-eyebrow','Ta proposition',own);
-   if(mine){const row=node('div',null,own);row.className='v1-track';trackInfo(row,mine);formatListen(row,mine)}
-   else{
-    const form=node('form',null,own);form.className='v1-track-form';
-    const make=label=>{const l=node('label',label,form),i=node('input',null,l);i.required=true;i.maxLength=160;return i};
-    const title=make('Titre'),artist=make('Artiste');
-    const submit=button(form,'Proposer mon morceau',async()=>{if(!form.reportValidity())return;await command('submit',{title:title.value.trim(),artist:artist.value.trim()})});
+   let formParent=own;
+   if(mine){
+    const row=node('div',null,own);row.className='v1-track';trackInfo(row,mine);formatListen(row,mine);
+    if(!d.voted){formParent=node('details',null,own);node('summary','Morceau enregistré · Modifier',formParent)}
+   }
+   if(!mine||!d.voted){
+    const form=node('form',null,formParent);form.className='v1-track-form';
+    const make=(label,value)=>{const l=node('label',label,form),i=node('input',null,l);i.required=true;i.maxLength=160;i.value=value||'';return i};
+    const title=make('Titre',mine?.title),artist=make('Artiste',mine?.artist);
+    const submit=button(form,mine?'Enregistrer la modification':'Proposer mon morceau',async()=>{if(!form.reportValidity())return;await command('submit',{title:title.value.trim(),artist:artist.value.trim(),replace:!!mine})});
     submit.type='submit';form.onsubmit=e=>{e.preventDefault();if(e.submitter!==submit)submit.click()};
    }
    if(d.myBallot){
@@ -198,7 +202,7 @@ export function createV1UI({node,button,avatar,formatListen,request,notice,shell
      for(const p of candidates){
       const chosen=draft.guesses[id]===p.id;
       const used=!chosen&&Object.values(draft.guesses).includes(p.id);
-      const b=button(picks,p.name,async()=>{if(chosen)delete draft.guesses[id];else draft.guesses[id]=p.id;save();draw()},true);b.prepend(person(b,p));b.setAttribute('aria-pressed',String(chosen));b.disabled=used;if(used)node('small','déjà choisi',b);
+      const b=button(picks,p.name,async()=>{if(chosen)delete draft.guesses[id];else draft.guesses[id]=p.id;save();draw()},true);b.prepend(person(b,p));b.setAttribute('aria-pressed',String(chosen));b.setAttribute('aria-label',p.name+(used?' · déjà choisi':''));b.disabled=used;if(used)node('small','déjà choisi',b);
      }
     }
     if(rankMode){
@@ -216,7 +220,7 @@ export function createV1UI({node,button,avatar,formatListen,request,notice,shell
      }
     }
    }
-   const send=button(stack,'Enregistrer mon bulletin',()=>command('ballot',{ranking:rankMode?draft.rank:[],guesses:guessMode?draft.guesses:{}}));
+   const send=button(stack,'Enregistrer mon bulletin',()=>command('ballot',{ranking:rankMode?draft.rank:[],guesses:guessMode?draft.guesses:{},versions:Object.fromEntries(others.map(t=>[t.id,t.revision]))}));
    send.disabled=d.submitted!==d.total||(guessMode&&Object.keys(draft.guesses).length<others.length);
    if(d.submitted!==d.total)para('Tu pourras valider quand tous les morceaux seront proposés.',stack);
   };

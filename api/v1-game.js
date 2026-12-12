@@ -15,11 +15,12 @@ export default async function(req,res){
   let input=payload;
   if(cmd==='submit'){
    const {title,artist,n}=payload;
+   const replace=payload.replace===true;
    if(typeof title!=='string'||typeof artist!=='string'||!title.trim()||!artist.trim()||title.trim().length>160||artist.trim().length>160||!Number.isInteger(n)||n<1||n>100)throw fail(400,'Titre, artiste et partie requis');
-   input={title:title.trim(),artist:artist.trim(),n};
+   input={title:title.trim(),artist:artist.trim(),n,replace};
    const proof=process.env.ARTISONG_SERVER_PROOF;
    if(/^[a-f0-9]{64}$/.test(proof||'')){
-    const reservation=await rpc('catalogue',{proof,n});
+    const reservation=await rpc('catalogue',{proof,n,replace});
     if(reservation.allowed){
      try{input.catalogue=await resolveMetadata(input.title,input.artist,process.env.MUSICLINK_API_KEY?.trim());input.proof=proof}catch{/* The submission and fallback searches remain usable. */}
     }

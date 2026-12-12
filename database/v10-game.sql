@@ -29,7 +29,7 @@ create table if not exists artisong_v1.tracks(
  title text not null check(length(btrim(title)) between 1 and 160),
  artist text not null check(length(btrim(artist)) between 1 and 160),
  links jsonb not null default '{}'::jsonb check(jsonb_typeof(links)='object'),
- cover text, genre text, unique(room_id,n,player),
+ cover text, genre text, revision int not null default 1, unique(room_id,n,player),
  foreign key(room_id,n,player) references artisong_v1.players(room_id,n,player) on delete cascade
 );
 create table if not exists artisong_v1.ballots(
@@ -74,8 +74,8 @@ language plpgsql security definer set search_path='' as $$
 declare
  u uuid:=auth.uid(); r artisong_v1.rooms%rowtype; rr artisong_v1.rounds%rowtype;
  current_n int; idx int; cnt int; ntracks int; nballots int; target uuid;
- rank_list jsonb; guess_map jsonb; track_text text; artist_text text; catalogue jsonb;
- view_people jsonb; view_tracks jsonb; is_player boolean; is_away boolean;
+ rank_list jsonb; guess_map jsonb; versions jsonb; track_text text; artist_text text; catalogue jsonb;
+ view_people jsonb; view_tracks jsonb; is_player boolean; is_away boolean; editing boolean:=false;
 begin
  if u is null or not exists(select 1 from public.artisong_profiles p where p.id=u) then raise exception 'Profil requis' using errcode='42501';end if;
  if payload is null or jsonb_typeof(payload)<>'object' or octet_length(payload::text)>18000 then raise exception 'Requête invalide' using errcode='22023';end if;
@@ -132,7 +132,7 @@ begin
   -- Project explicit columns only. Anonymous rounds never return authors,
   -- per-author submission timestamps, or other players' ballots before results.
   select coalesce(jsonb_agg(jsonb_strip_nulls(jsonb_build_object('id',t.id,'title',t.title,'artist',t.artist,'links',t.links,'cover',t.cover,
-   'mine',t.player=u,'author',case when t.player=u or r.mode='classic' or rr.phase='results' then t.player else null end)) order by t.id),'[]') into view_tracks
+   'mine',t.player=u,'revision',t.revision,'author',case when t.player=u or r.mode='classic' or rr.phase='results' then t.player else null end)) order by t.id),'[]') into view_tracks
    from artisong_v1.tracks t where t.room_id=room and t.n=idx and (is_player or rr.phase='results');
   return jsonb_build_object('id',room,'title',r.title,'mode',r.mode,'host',r.host,'n',idx,'current',current_n,
    'phase',rr.phase,'ended',r.ended_at is not null,'people',view_people,'tracks',view_tracks,
@@ -145,19 +145,21 @@ begin
   and coalesce(payload->>'n','')<>current_n::text then
   raise exception 'La partie a changé, actualise le salon' using errcode='22023';
  end if;
+ if cmd in ('submit','catalogue') then editing:=coalesce(payload->'replace'='true'::jsonb,false);end if;
  if cmd='catalogue' then
   if rr.phase<>'play' or not exists(select 1 from artisong_v1.players p where p.room_id=room and p.n=current_n and p.player=u)
-   or exists(select 1 from artisong_v1.tracks t where t.room_id=room and t.n=current_n and t.player=u)
+   or (not editing and exists(select 1 from artisong_v1.tracks t where t.room_id=room and t.n=current_n and t.player=u))
+   or (editing and (not exists(select 1 from artisong_v1.tracks t where t.room_id=room and t.n=current_n and t.player=u) or exists(select 1 from artisong_v1.ballots b where b.room_id=room and b.n=current_n)))
    or not exists(select 1 from artisong_private.server_proof p where p.id and p.digest=sha256(convert_to(coalesce(payload->>'proof',''),'UTF8')))
   then return jsonb_build_object('allowed',false);end if;
   perform pg_advisory_xact_lock(48302716);
-  if exists(select 1 from artisong_private.music_attempts a where a.user_id=u and a.session_id=rr.quota_id)
+  if exists(select 1 from artisong_private.music_attempts a where a.user_id=u and a.session_id=rr.quota_id and (not editing or a.edit_attempted_at is not null))
    or (select count(*) from artisong_private.music_attempts a cross join lateral (values(a.created_at),(a.edit_attempted_at)) t(at) where a.user_id=u and t.at>=now()-interval '24 hours')>=20
    or (select count(*) from artisong_private.music_attempts a cross join lateral (values(a.created_at),(a.edit_attempted_at)) t(at) where t.at>=now()-interval '31 days')>=280
    or (select count(*) from artisong_private.music_attempts a cross join lateral (values(a.created_at),(a.edit_attempted_at)) t(at) where t.at>=now()-interval '1 minute')>=9
    or exists(select 1 from artisong_private.music_attempts a where greatest(a.created_at,a.edit_attempted_at)>=now()-interval '2 seconds')
   then return jsonb_build_object('allowed',false);end if;
-  insert into artisong_private.music_attempts(user_id,session_id) values(u,rr.quota_id);
+  insert into artisong_private.music_attempts(user_id,session_id) values(u,rr.quota_id) on conflict(user_id,session_id) do update set edit_attempted_at=now();
   return jsonb_build_object('allowed',true);
  end if;
  if cmd in ('start','exclude','next','end') and u<>r.host then raise exception 'Réservé à l’hôte' using errcode='42501';end if;
@@ -193,14 +195,28 @@ begin
    if length(track_text) not between 1 and 160 or length(artist_text) not between 1 and 160 then raise exception 'Titre et artiste requis' using errcode='22023';end if;
    catalogue:='{}';
    if jsonb_typeof(payload->'catalogue')='object' and exists(select 1 from artisong_private.server_proof p where p.id and p.digest=sha256(convert_to(coalesce(payload->>'proof',''),'UTF8'))) then catalogue:=payload->'catalogue';end if;
-   insert into artisong_v1.tracks(room_id,n,player,title,artist,links,cover,genre)
-   values(room,current_n,u,track_text,artist_text,case when jsonb_typeof(catalogue->'links')='object' then catalogue->'links' else '{}' end,left(catalogue->>'cover',400),left(catalogue->>'genre',60))
-   on conflict(room_id,n,player) do nothing;
-   if not found then raise exception 'Ton morceau est déjà enregistré' using errcode='22023';end if;
+   if editing then
+    if exists(select 1 from artisong_v1.ballots b where b.room_id=room and b.n=current_n) then raise exception 'Un bulletin a déjà été validé : la proposition ne peut plus être modifiée' using errcode='22023';end if;
+    update artisong_v1.tracks set title=track_text,artist=artist_text,revision=revision+1,
+     links=case when jsonb_typeof(catalogue->'links')='object' then catalogue->'links' else '{}' end,
+     cover=left(catalogue->>'cover',400),genre=left(catalogue->>'genre',60)
+     where room_id=room and n=current_n and player=u;
+    if not found then raise exception 'Morceau introuvable' using errcode='22023';end if;
+   else
+    insert into artisong_v1.tracks(room_id,n,player,title,artist,links,cover,genre)
+    values(room,current_n,u,track_text,artist_text,case when jsonb_typeof(catalogue->'links')='object' then catalogue->'links' else '{}' end,left(catalogue->>'cover',400),left(catalogue->>'genre',60))
+    on conflict(room_id,n,player) do nothing;
+    if not found then raise exception 'Ton morceau est déjà enregistré' using errcode='22023';end if;
+   end if;
   else
    select count(*) into cnt from artisong_v1.players p where p.room_id=room and p.n=current_n;
    select count(*) into ntracks from artisong_v1.tracks t where t.room_id=room and t.n=current_n;
    if cnt<2 or ntracks<>cnt then raise exception 'Attends toutes les propositions pour valider' using errcode='22023';end if;
+   versions:=coalesce(payload->'versions','{}');
+   if jsonb_typeof(versions)<>'object'
+    or (select count(*) from jsonb_each(versions))<>cnt-1
+    or exists(select 1 from artisong_v1.tracks t where t.room_id=room and t.n=current_n and t.player<>u and (versions->(t.id::text)) is distinct from to_jsonb(t.revision))
+    then raise exception 'Un morceau a changé. Vérifie ton bulletin et reconfirme' using errcode='22023';end if;
    rank_list:=coalesce(payload->'ranking','[]');guess_map:=coalesce(payload->'guesses','{}');
    if jsonb_typeof(rank_list)<>'array' or jsonb_typeof(guess_map)<>'object' then raise exception 'Bulletin invalide' using errcode='22023';end if;
    if r.mode='mystery' then

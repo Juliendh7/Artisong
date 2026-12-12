@@ -36,15 +36,17 @@ async function run(){
    await assert.rejects(rpc(people[1],'start',id,{n:1}),/hôte/);
    await rpc(people[0],'start',id,{n:1});
    for(const [j,p] of people.slice(0,3).entries())await rpc(p,'submit',id,{n:1,title:'Morceau '+j,artist:'Artiste '+j});
-   const before=await rpc(people[0],'get',id);assert.equal(before.phase,'play');
+   await rpc(people[1],'submit',id,{n:1,title:'Morceau 1',artist:'Artiste corrigé',replace:true});
+   const before=await rpc(people[0],'get',id);
+   assert.equal(before.tracks.find(x=>x.title==='Morceau 1').revision,2);assert.equal(before.phase,'play');
    assert.equal(before.results,null);assert.equal(before.tracks.length,3);
    assert.equal(before.tracks.filter(t=>Object.hasOwn(t,'author')).length,mode==='classic'?3:1);
-   await assert.rejects(rpc(people[0],'ballot',id,{n:1,ranking:before.tracks.map(x=>x.id),guesses:{}}),/Ce mode|Classe tous/);
+   await assert.rejects(rpc(people[0],'ballot',id,{n:1,ranking:before.tracks.map(x=>x.id),guesses:{},versions:Object.fromEntries(before.tracks.filter(t=>!t.mine).map(t=>[t.id,t.revision]))}),/Ce mode|Classe tous/);
    await assert.rejects(db.transaction(async t=>{await t.exec('set local role authenticated');await t.query('select * from artisong_v1.tracks')}),/permission denied/);
    for(const p of people.slice(0,3)){
     const state=await rpc(p,'get',id),others=state.tracks.filter(t=>!t.mine);
     const guesses=Object.fromEntries(others.map(t=>[t.id,people[Number(t.title.at(-1))].id]));
-    await rpc(p,'ballot',id,{n:1,ranking:mode==='mystery'?[]:others.map(t=>t.id),guesses:mode==='classic'?{}:guesses});
+    await rpc(p,'ballot',id,{n:1,ranking:mode==='mystery'?[]:others.map(t=>t.id),guesses:mode==='classic'?{}:guesses,versions:Object.fromEntries(others.map(t=>[t.id,t.revision]))});
     if(p!==people[2])assert.equal((await rpc(people[0],'get',id)).phase,'play');
    }
    const end=await rpc(people[0],'get',id);
