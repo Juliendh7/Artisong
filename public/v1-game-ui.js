@@ -166,21 +166,31 @@ export function createV1UI({node,button,avatar,formatListen,request,notice,shell
    para(d.submitted+'/'+d.total+' morceaux proposés',panel);
    const bar=node('progress',null,panel);bar.max=d.total;bar.value=d.submitted;bar.setAttribute('aria-label','Morceaux proposés');
    const mine=d.tracks.find(t=>t.mine);
+   const secret=d.mode==='mystery'||d.mode==='mixed';
+   const waiting=secret&&d.submitted<d.total;
+   const canEdit=!d.voted&&(!secret||waiting);
    const own=card(panel,'v1-own');
    textOnly('v1-eyebrow','Ta proposition',own);
    let formParent=own;
    if(mine){
     const row=node('div',null,own);row.className='v1-track';trackInfo(row,mine);formatListen(row,mine);
-    if(!d.voted){formParent=node('details',null,own);node('summary','Morceau enregistré · Modifier',formParent)}
+    if(canEdit){formParent=node('details',null,own);node('summary','Morceau enregistré · Modifier',formParent)}
    }
-   if(!mine||!d.voted){
+   if(!mine||canEdit){
     const form=node('form',null,formParent);form.className='v1-track-form';
     const make=(label,value)=>{const l=node('label',label,form),i=node('input',null,l);i.required=true;i.maxLength=160;i.value=value||'';return i};
     const title=make('Titre',mine?.title),artist=make('Artiste',mine?.artist);
     const submit=button(form,mine?'Enregistrer la modification':'Proposer mon morceau',async()=>{if(!form.reportValidity())return;await command('submit',{title:title.value.trim(),artist:artist.value.trim(),replace:!!mine})});
     submit.type='submit';form.onsubmit=e=>{e.preventDefault();if(e.submitter!==submit)submit.click()};
    }
-   showBallot(panel,d,command);
+   if(waiting){
+    const pending=card(panel,'v1-wait');
+    textOnly('v1-eyebrow','Propositions secrètes',pending);
+    node('h2',mine?'Ton morceau est enregistré !':'À toi de proposer un morceau',pending);
+    para('Les morceaux seront révélés ensemble lorsque tous les joueurs auront enregistré le leur.',pending);
+    const left=d.total-d.submitted;
+    para(left===1?'En attente du dernier morceau…':'En attente de '+left+' morceaux…',pending);
+   }else showBallot(panel,d,command);
    home();
   }else if(d.phase==='play'){
    node('h1',d.mode==='mystery'?'Bulletin enregistré':'Classement enregistré',panel);para('Les résultats apparaîtront automatiquement.',panel);
@@ -224,7 +234,7 @@ export function createV1UI({node,button,avatar,formatListen,request,notice,shell
  }
  function showBallot(panel,d,command){
   const rankMode=d.mode!=='mystery',guessMode=d.mode!=='classic',others=d.tracks.filter(t=>!t.mine);
-  if(!others.length)return;
+  if(!others.length||(guessMode&&d.submitted!==d.total))return;
   const key=d.id+':'+d.n;const ids=new Set(others.map(t=>t.id)), candidates=d.people.filter(x=>x.id!==me());
   if(draft.key!==key){let saved;try{saved=JSON.parse(sessionStorage.getItem('artisong-v1-'+key)||'null')}catch{}draft={key,rank:Array.isArray(saved?.rank)?saved.rank:[],guesses:saved?.guesses&&typeof saved.guesses==='object'?saved.guesses:{}}}
   draft.rank=draft.rank.filter(t=>ids.has(t));for(const t of others)if(!draft.rank.includes(t.id))draft.rank.push(t.id);

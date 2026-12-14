@@ -1,6 +1,6 @@
 import {icon,askText} from './ui-kit.js?v=083';
 import {sameRank,mergeRank,loadDraft,saveDraft,clearDraft} from './rank-draft.js?v=082';
-import {createV1UI} from './v1-game-ui.js';
+import {createV1UI} from './v1-game-ui.js?v=110';
 import {designIcon,latestFinished,rankTracks,summariseResult} from './v1-home.js';
 const app=document.querySelector('#app'), error=document.querySelector('#error');
 const storage='artisong-v04-auth';

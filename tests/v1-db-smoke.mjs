@@ -19,6 +19,7 @@ export async function makeTestDb(){
  await db.exec(await readFile(new URL('../database/v10-game.sql',import.meta.url),'utf8'));
  await db.exec(await readFile(new URL('../database/v11-unballot.sql',import.meta.url),'utf8'));
  await db.exec(await readFile(new URL('../database/v12-invite-code.sql',import.meta.url),'utf8'));
+  await db.exec(await readFile(new URL('../database/v13-secret-proposals.sql',import.meta.url),'utf8'));
  for(const p of people)await db.query('insert into public.artisong_profiles(id,name,platform) values($1,$2,$3)',[p.id,p.name,p.platform]);
  const rpc=(user,cmd,room=null,payload={})=>db.transaction(async tx=>{
   await tx.exec('set local role authenticated');
@@ -41,8 +42,18 @@ async function run(){
    const listed=(await rpc(people[1],'list')).rooms.find(x=>x.id===id);assert.equal(listed.code,code);assert.deepEqual(listed.faces.map(f=>f.name),['Alice','Basile','Camille']);
    await assert.rejects(rpc(people[1],'start',id,{n:1}),/hôte/);
    await rpc(people[0],'start',id,{n:1});
-   for(const [j,p] of people.slice(0,3).entries())await rpc(p,'submit',id,{n:1,title:'Morceau '+j,artist:'Artiste '+j});
-   await rpc(people[1],'submit',id,{n:1,title:'Morceau 1',artist:'Artiste corrigé',replace:true});
+   for(const [j,p] of people.slice(0,3).entries()){
+    await rpc(p,'submit',id,{n:1,title:'Morceau '+j,artist:'Artiste '+j});
+    if(j===1)await rpc(p,'submit',id,{n:1,title:'Morceau 1',artist:'Artiste corrigé',replace:true});
+    for(const [i,viewer] of people.slice(0,3).entries()){
+     const state=await rpc(viewer,'get',id);
+     assert.equal(state.submitted,j+1);
+     assert.equal(state.tracks.length,mode==='classic'||j===2?j+1:i<=j?1:0);
+     if(mode!=='classic'&&j<2)assert.ok(state.tracks.every(t=>t.mine&&t.author===viewer.id));
+     if(mode!=='classic')assert.ok(state.tracks.every(t=>t.mine||!Object.hasOwn(t,'author')));
+    }
+   }
+   if(mode!=='classic')await assert.rejects(rpc(people[1],'submit',id,{n:1,title:'Nouveau titre',artist:'Artiste',replace:true}),/révélés/);
    const before=await rpc(people[0],'get',id);
    assert.equal(before.tracks.find(x=>x.title==='Morceau 1').revision,2);assert.equal(before.phase,'play');
    assert.equal(before.results,null);assert.equal(before.tracks.length,3);
@@ -80,6 +91,7 @@ async function run(){
   await db.exec(await readFile(new URL('../database/v10-game.sql',import.meta.url),'utf8'));
   await db.exec(await readFile(new URL('../database/v11-unballot.sql',import.meta.url),'utf8'));
   await db.exec(await readFile(new URL('../database/v12-invite-code.sql',import.meta.url),'utf8'));
+  await db.exec(await readFile(new URL('../database/v13-secret-proposals.sql',import.meta.url),'utf8'));
   console.log('Migration réexécutable');
  }finally{await db.close()}
 }

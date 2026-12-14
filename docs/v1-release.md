@@ -18,3 +18,9 @@
 
 - `node --test tests/*.test.js` vérifie les API et les règles de référence.
 - `ARTISONG_PGLITE_MODULE=/chemin/vers/pglite/dist/index.js node tests/v1-db-smoke.mjs` exécute la migration et l’intégralité des trois modes sur une base PostgreSQL isolée, sans toucher aux données de production. Les profils et morceaux du test sont fictifs.
+
+## V1.4 — propositions secrètes
+
+- Appliquer `database/v13-secret-proposals.sql` après v12 et avant le déploiement du client. Remplace uniquement la fonction RPC existante, sans modifier les tables ni l’historique.
+- Mystère et Mixte : chaque joueur ne reçoit que son propre morceau tant que toutes les propositions ne sont pas enregistrées. Les autres morceaux sont révélés ensemble, dans l’ordre stable des UUID aléatoires, sans auteur. Les modifications de proposition sont bloquées après cette révélation pour éviter les déductions par changement de titre. Classique inchangé.
+- La recette PGlite couvre les états avant/après révélation pour les trois modes, les droits et la conservation des résultats.
