@@ -6,21 +6,7 @@ const {PGlite}=await import(engine);
 export const people=['Alice','Basile','Camille','Diane'].map((name,i)=>({name,id:'00000000-0000-4000-8000-00000000000'+(i+1),platform:'spotify'}));
 export async function makeTestDb(){
  const db=new PGlite();
- await db.exec(`
-  create role anon;create role authenticated;
-  create schema auth;
-  create function auth.uid() returns uuid language sql stable as $f$ select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid $f$;
-  create table public.artisong_profiles(id uuid primary key,name text not null,avatar text,platform text not null);
-  create schema artisong_private;
-  create table artisong_private.server_proof(id boolean primary key,digest bytea not null);
-  create table artisong_private.music_attempts(user_id uuid not null,session_id uuid not null,created_at timestamptz not null default now(),edit_attempted_at timestamptz,primary key(user_id,session_id));
-  insert into artisong_private.server_proof values(true,sha256(convert_to(repeat('a',64),'UTF8')));
- `);
- await db.exec(await readFile(new URL('../database/v10-game.sql',import.meta.url),'utf8'));
- await db.exec(await readFile(new URL('../database/v11-unballot.sql',import.meta.url),'utf8'));
- await db.exec(await readFile(new URL('../database/v12-invite-code.sql',import.meta.url),'utf8'));
-  await db.exec(await readFile(new URL('../database/v13-secret-proposals.sql',import.meta.url),'utf8'));
-  await db.exec(await readFile(new URL('../database/v15.sql',import.meta.url),'utf8'));
+ await installGame(db);
  for(const p of people)await db.query('insert into public.artisong_profiles(id,name,platform) values($1,$2,$3)',[p.id,p.name,p.platform]);
  const rpc=(user,cmd,room=null,payload={})=>db.transaction(async tx=>{
   await tx.exec('set local role authenticated');
@@ -98,3 +84,21 @@ async function run(){
  }finally{await db.close()}
 }
 if(import.meta.url===new URL(process.argv[1]||'', 'file:').href)await run();
+
+export async function installGame(db){
+ await db.exec(`
+  create role anon;create role authenticated;
+  create schema auth;
+  create function auth.uid() returns uuid language sql stable as $f$ select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid $f$;
+  create table public.artisong_profiles(id uuid primary key,name text not null,avatar text,platform text not null);
+  create schema artisong_private;
+  create table artisong_private.server_proof(id boolean primary key,digest bytea not null);
+  create table artisong_private.music_attempts(user_id uuid not null,session_id uuid not null,created_at timestamptz not null default now(),edit_attempted_at timestamptz,primary key(user_id,session_id));
+  insert into artisong_private.server_proof values(true,sha256(convert_to(repeat('a',64),'UTF8')));
+ `);
+ await db.exec(await readFile(new URL('../database/v10-game.sql',import.meta.url),'utf8'));
+ await db.exec(await readFile(new URL('../database/v11-unballot.sql',import.meta.url),'utf8'));
+ await db.exec(await readFile(new URL('../database/v12-invite-code.sql',import.meta.url),'utf8'));
+  await db.exec(await readFile(new URL('../database/v13-secret-proposals.sql',import.meta.url),'utf8'));
+  await db.exec(await readFile(new URL('../database/v15.sql',import.meta.url),'utf8'));
+}

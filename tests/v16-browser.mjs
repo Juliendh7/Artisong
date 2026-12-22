@@ -23,7 +23,8 @@ app.post('/api/room-events',async(req,res)=>{
  try{await rpc(req.actor,'get',req.body.room)}catch{return res.sendStatus(403)}
  const client={res,topic:'artisong:'+req.body.room};
  streams.add(client);
- res.on('close',()=>streams.delete(client));
+ const heartbeat=setInterval(()=>res.write('data: ping\n\n'),15000);
+ res.on('close',()=>{clearInterval(heartbeat);streams.delete(client)});
  res.setHeader('content-type','text/event-stream');
  res.write('data: ready\n\n');
 });

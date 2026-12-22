@@ -48,7 +48,7 @@
       ]
     }
   ],
-  "buildCommand": "node --test tests/*.test.js",
+  "buildCommand": "npm test && npm run test:db",
   "regions": [
     "dub1"
   ]

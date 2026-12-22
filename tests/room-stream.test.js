@@ -90,3 +90,20 @@ test('split frames, reconnection, background shutdown and room switch',async()=>
  }finally{stream.update(null)}
  assert.equal(connections.at(-1).opts.signal.aborted,true);
 });
+test('emergency fallback returns a bounded retry delay without opening a socket',async t=>{
+ const local=fetch;
+ process.env.ARTISONG_SUPABASE_URL='https://testartisong.supabase.co';
+ process.env.ARTISONG_SUPABASE_PUBLISHABLE_KEY='sb_publishable_test_key';
+ process.env.ARTISONG_SERVER_PROOF='a'.repeat(64);
+ const flag=process.env.ARTISONG_DISABLE_REALTIME;
+ process.env.ARTISONG_DISABLE_REALTIME='1';
+ t.after(()=>{if(flag===undefined)delete process.env.ARTISONG_DISABLE_REALTIME;else process.env.ARTISONG_DISABLE_REALTIME=flag});
+ t.mock.method(globalThis,'fetch',async()=>Response.json(true));
+ const server=app.listen(0,'127.0.0.1');
+ t.after(()=>server.close());await once(server,'listening');
+ const host='127.0.0.1:'+server.address().port;
+ const token='session.'+Buffer.from(JSON.stringify({exp:Math.ceil(Date.now()/1000)+3600})).toString('base64url')+'.test';
+ const r=await local('http://'+host,{method:'POST',headers:{origin:'https://'+host,'content-type':'application/json','x-vercel-forwarded-for':'192.0.2.1',cookie:'__Host-artisong-access='+token},body:JSON.stringify({room:'00000000-0000-4000-8000-000000000001'})});
+ assert.equal(r.status,503);assert.equal(r.headers.get('retry-after'),'60');
+ assert.equal((await r.json()).error,'Actualisation périodique active');
+});
