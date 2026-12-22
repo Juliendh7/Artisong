@@ -3,7 +3,9 @@
   "framework": null,
   "outputDirectory": "public",
   "functions": {
-    "api/room-events.js": {"maxDuration": 260},
+    "api/room-events.js": {
+      "maxDuration": 260
+    },
     "api/{session,search,resolve,app-icon,v04-music,v05-cover,v092-recover,v1-game}.js": {
       "maxDuration": 45
     }
@@ -44,6 +46,30 @@
         {
           "key": "Cache-Control",
           "value": "no-store"
+        }
+      ]
+    },
+    {
+      "source": "/(.*)\\.(js|css)",
+      "has": [
+        {
+          "type": "query",
+          "key": "v"
+        }
+      ],
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=31536000, immutable"
+        }
+      ]
+    },
+    {
+      "source": "/v1/(.*)",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=604800, stale-while-revalidate=2592000"
         }
       ]
     }

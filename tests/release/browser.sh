@@ -19,6 +19,6 @@ for mode in 1 0; do
  done
  grep -q '^Ready' "$work/log" || exit 1
  python3 tests/v16-browser.py
- if [[ "$mode" == 1 ]]; then python3 tests/release/idle.py; fi
+ if [[ "$mode" == 1 ]]; then python3 tests/v19-browser.py; python3 tests/release/idle.py; fi
  kill "$pid";wait "$pid";unset pid
 done

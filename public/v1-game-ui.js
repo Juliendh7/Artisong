@@ -1,5 +1,6 @@
-import {memory,reconcile} from './continuity.js?v=160';
-import {designIcon} from './v1-home.js';
+import {memory,reconcile} from './continuity.js?v=190';
+import {designIcon} from './v1-home.js?v=190';
+import {recycle,picture} from './images.js?v=190';
 
 export const modeLabels={classic:'Classique',mystery:'Mystère',mixed:'Mixte'};
 const descriptions={classic:['Classe les morceaux de tes amis.','3 / 2 / 1 point'],mystery:['Retrouve qui a proposé chaque morceau.','+1 par auteur retrouvé'],mixed:['Classe les morceaux et identifie leurs auteurs.','Musique + mystère']};
@@ -8,14 +9,26 @@ const palette=['#ff7300','#b89af3','#65bee5','#78d7aa','#f1b85d'];
 const titleOf=(p,id)=>p.people.find(x=>x.id===id)?.name||'Participant';
 const formatPoints=n=>n+' '+(n===1?'pt':'pts');
 const coverURL=value=>{try{const u=new URL(value);return u.protocol==='https:'&&(u.hostname.endsWith('.mzstatic.com')||u.hostname.endsWith('.dzcdn.net'))&&!u.username&&!u.password&&!u.port?u.href:null}catch{return null}};
-export function createV1UI({node,button,avatar,formatListen,request,notice,shell,onHome,app,askText,me,canRender}){
+export function createV1UI({node,button,avatar,formatListen,request,notice,shell,onHome,app,askText,me,canRender,left}){
  let watch=false;
- let lastScreen='',id=null,round=null,last='',active=false,draft={key:'',rank:[],guesses:{}},view='home',revision=0;
+ let lastScreen='',id=null,round=null,last='',active=false,draft={key:'',rank:[],guesses:{}},view='home',revision=0,shownKey='';
  const store=memory(me);
- const resume=async()=>{
+ // Last known state of each room opened in this tab, and reads started when a finger touches a button.
+ const seen=new Map(),warmed=new Map();
+ const keyOf=(room,n)=>room+':'+(n||'');
+ function remember(key,data){seen.delete(key);seen.set(key,data);if(seen.size>12)seen.delete(seen.keys().next().value)}
+ function warm(room,n=null){
+  const key=keyOf(room,n);if(warmed.has(key))return;
+  const work=rpc('get',n?{n}:{},room);work.catch(()=>{});
+  warmed.set(key,work);setTimeout(()=>{if(warmed.get(key)===work)warmed.delete(key)},4000);
+ }
+ const openButton=(p,label,room,n=null)=>{const b=button(p,label,()=>open(room,n),true);b.onpointerdown=()=>warm(room,n);return b};
+ // found: the state the start request already returned (null when the room is no longer accessible).
+ const resume=async found=>{
   const target=store.load('room');
   if(typeof target!=='string'||!/^([a-f0-9]{8})(-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(target))return false;
-  try{await open(target);return true}
+  if(found===null){stop();return false}
+  try{await open(target,null,found?.id===target?found:null);return true}
   catch(e){
    if([400,403,404].includes(e.status)){stop();return false}
    active=false;view='home';id=null;revision++;
@@ -31,10 +44,16 @@ export function createV1UI({node,button,avatar,formatListen,request,notice,shell
  const stop=()=>{watch=false;store.clear('room');active=false;id=null;round=null;view='home';last='';revision++};
  const card=(p,cls='')=>{const el=node('div',null,p);el.className='glass-card '+cls;return el};
  function open(idToOpen,n=null,fresh=null){
-  watch=false;revision++;id=idToOpen;round=n;active=true;view='game';last='';return refresh(true,fresh);
+  watch=false;revision++;id=idToOpen;round=n;active=true;view='game';last='';
+  const known=!fresh&&seen.get(keyOf(id,n));
+  if(!known)return refresh(true,fresh);
+  // Seen in this tab: show it now and correct it as soon as the server answers.
+  show(known,id);
+  refresh(false).catch(e=>{if(id===idToOpen)notice(e.message)});
  }
  async function join(room){
-  const fresh=await rpc('join',{},room);
+  const mine=++revision,fresh=await rpc('join',{},room);
+  if(mine!==revision)return;
   history.replaceState(null,'',location.pathname);
   return open(room,null,fresh);
  }
@@ -42,7 +61,7 @@ export function createV1UI({node,button,avatar,formatListen,request,notice,shell
   const attempts=new Map();
   active=true;view='create';id=null;round=null;shell();
   const panel=node('section',null,app);panel.className='v1-panel';
-  button(panel,'‹ Retour à l’accueil',back,true).classList.add('v1-back');
+  button(panel,'‹ Retour à l’accueil',back,true,true).classList.add('v1-back');
   node('h1','Choisis ton mode',panel);
   para('Trois façons de jouer avec tes amis.',panel);
   const modes=node('fieldset',null,panel);modes.className='v1-modes';
@@ -59,7 +78,8 @@ export function createV1UI({node,button,avatar,formatListen,request,notice,shell
    const mode=modes.querySelector('input:checked')?.value||'classic';
    const key=JSON.stringify([title,mode]);
    if(!attempts.has(key))attempts.set(key,crypto.randomUUID());
-   const result=await rpc('create',{title,mode,requestId:attempts.get(key)},null);await open(result.id,null,result);
+   const mine=revision,result=await rpc('create',{title,mode,requestId:attempts.get(key)},null);
+   if(mine===revision)await open(result.id,null,result);
   });
  }
  // fresh: the room state an action already returned, so no extra request is needed.
@@ -68,7 +88,7 @@ export function createV1UI({node,button,avatar,formatListen,request,notice,shell
   const generation=++revision,target=id;
   const payload=round?{n:round}:{};
   let data;
-  try{data=fresh?.phase&&fresh.id===target&&!round?fresh:await rpc('get',payload,target)}
+  try{data=fresh?.phase&&fresh.id===target&&!round?fresh:await (warmed.get(keyOf(target,round))||rpc('get',payload,target))}
   catch(e){
    if(generation!==revision||id!==target)return;
    if(!force&&[403,404].includes(e.status)){
@@ -76,17 +96,22 @@ export function createV1UI({node,button,avatar,formatListen,request,notice,shell
    }
    throw e;
   }
+  warmed.delete(keyOf(target,round));
   if(generation!==revision||id!==target||(!force&&!canRender()))return;
   const sig=JSON.stringify(data);
   if(force||sig!==last){
    if(!force&&(app.querySelector('.v1-track-form:focus-within')||app.querySelector('.v1-dragging')))return;
-   render(data);last=sig;
-   watch=!round&&!data.ended&&!data.away;
-   if(watch)store.save('room',target);
-   else store.clear('room');
+   show(data,target,sig);
    return true;
   }
   return false;
+ }
+ function show(data,target,sig=JSON.stringify(data)){
+  remember(keyOf(target,round),data);
+  render(data);last=sig;
+  watch=!round&&!data.ended&&!data.away;
+  if(watch)store.save('room',target);
+  else store.clear('room');
  }
  function titleIcon(p,name,text){const h=node('h3',text,p);h.prepend(designIcon(name));return h}
  function genres(p,list){
@@ -106,7 +131,7 @@ export function createV1UI({node,button,avatar,formatListen,request,notice,shell
   const item=node('div',null,p);item.className='v1-cover';
   item.style.setProperty('--cover',coverTints[[...String(track.id||track.title||'')].reduce((h,c)=>(h*31+c.charCodeAt(0))>>>0,0)%coverTints.length]);
   const u=coverURL(track.cover);
-  if(u){const img=node('img',null,item);img.src=u;img.alt='';img.loading='lazy';img.referrerPolicy='no-referrer';img.onerror=()=>img.remove()}
+  if(u){const {img,show}=picture(u);img.decoding='async';img.referrerPolicy='no-referrer';img.onerror=()=>img.remove();item.append(show())}
   return item;
  }
  function trackInfo(p,t,credit){
@@ -121,7 +146,7 @@ export function createV1UI({node,button,avatar,formatListen,request,notice,shell
  function sidebarRoom(r){
   const nav=app.querySelector('nav');if(!nav||nav.querySelector('.sidebar-room'))return;
   const box=node('div');box.className='sidebar-room';node('small','Salon en cours',box);
-  const resume=button(box,r.title,()=>open(r.id),true);resume.classList.add('sidebar-resume');resume.title=r.title;
+  const resume=openButton(box,r.title,r.id);resume.classList.add('sidebar-resume');resume.title=r.title;
   if(r.code)textOnly('sidebar-code',r.code,box);
   const faces=node('div',null,box);faces.className='room-faces';for(const f of r.faces||[])person(faces,f);
   nav.insertBefore(box,nav.querySelector('.sidebar-profile'));
@@ -138,16 +163,12 @@ export function createV1UI({node,button,avatar,formatListen,request,notice,shell
    let badgeRow=meta;
    if(!historyView&&room.faces?.length){badgeRow=node('div',null,box);badgeRow.className='room-meta';const faces=node('div',null,badgeRow);faces.className='room-faces';for(const f of room.faces)person(faces,f)}
    textOnly('mode-badge',modeLabels[room.mode],badgeRow);
-   if(historyView)for(const item of results)button(box,'Partie '+item.n+' · Résultats',()=>open(room.id,item.n),true);
-   else button(box,'Reprendre',()=>open(room.id),true);
+   if(historyView)for(const item of results)openButton(box,'Partie '+item.n+' · Résultats',room.id,item.n);
+   else openButton(box,'Reprendre',room.id);
   }
  }
- async function recent(p,rooms){
-  const finished=rooms.flatMap(r=>r.rounds.filter(n=>n.phase==='results').map(n=>({r,n}))).sort((a,b)=>String(b.n.closed_at).localeCompare(String(a.n.closed_at)))[0];
-  if(!finished)return false;
-  const {r,n}=finished;
-  let d;try{d=await rpc('get',{n:n.n},r.id)}catch{return false}
-  if(!p.isConnected)return true;
+ function recent(p,d){
+  if(!d)return false;
   const leaders=(d.results?.scores||[]).filter(x=>x.rank===1);
   if(!leaders.length)return false;
   const winner=leaders[0],track=d.tracks.find(t=>t.author===winner.player);
@@ -155,20 +176,25 @@ export function createV1UI({node,button,avatar,formatListen,request,notice,shell
   if(track)showCover(p,track);
   else textOnly('v1-cover','♪',p);
   const copy=node('div',null,p);copy.className='track-copy';
-  textOnly('winning-label',r.title+' — '+leaders.map(row=>titleOf(d,row.player)).join(', ')+(leaders.length===1?' a gagné':' ex æquo'),copy);
+  textOnly('winning-label',d.title+' — '+leaders.map(row=>titleOf(d,row.player)).join(', ')+(leaders.length===1?' a gagné':' ex æquo'),copy);
   if(track){node('strong',track.title,copy);node('small',track.artist,copy)}
-  const more=button(p,null,()=>open(r.id,n.n),true);more.classList.add('result-link');more.setAttribute('aria-label','Voir les résultats de '+r.title);more.append(designIcon('play'));
+  const more=openButton(p,null,d.id,d.n);more.classList.add('result-link');more.setAttribute('aria-label','Voir les résultats de '+d.title);more.append(designIcon('play'));
   return true;
  }
  // Two screens, no step tabs: the room (lobby, proposal, ranking) and the board (waiting, then results).
  function render(d){
-  shell();
+  const editing=d.id+':'+d.n===shownKey&&app.querySelector('.v1-own details')?.open;
+  shell();shownKey=d.id+':'+d.n;
   const host=d.host===me(),voted=new Set(d.voters||[]);
   const key=d.id+':'+d.n,proposal='song:'+key;
-  const command=async(cmd,payload={})=>{
+  // expected: what the room will look like if the server agrees, shown while the answer travels.
+  const command=async(cmd,payload={},expected=null)=>{
    const generation=++revision;
-   const fresh=await rpc(cmd,{...payload,n:d.n},d.id);
-   if(cmd==='submit')store.clear(proposal);
+   if(expected){render({...d,...expected,sending:true});last=''}
+   let fresh;
+   try{fresh=await rpc(cmd,{...payload,n:d.n},d.id)}
+   catch(e){if(expected&&id===d.id&&generation===revision)render(d);throw e}
+   if(cmd==='submit'){store.clear(proposal);shownKey=''}
    if(id!==d.id||generation!==revision)return;
    round=null;
    await refresh(true,fresh);
@@ -185,7 +211,7 @@ export function createV1UI({node,button,avatar,formatListen,request,notice,shell
   const aside=node('aside',null,app);aside.className='v1-aside';aside.setAttribute('aria-label','Joueurs du salon');
   players(aside,d,host,command,voted);
   const inline=()=>{const box=node('div',null,panel);box.className='v1-inline';players(box,d,host,command,voted)};
-  const home=()=>button(panel,'‹ Retour à l’accueil',back,true).classList.add('v1-back');
+  const home=()=>button(panel,'‹ Retour à l’accueil',back,true,true).classList.add('v1-back');
   if(d.phase==='lobby'&&!d.ended){
    node('h1',d.title,panel);para('Mode '+modeLabels[d.mode]+' · Partie '+d.n,panel);
    const invitation=card(panel,'v1-invite');textOnly('v1-eyebrow','Code d’invitation',invitation);
@@ -216,7 +242,7 @@ export function createV1UI({node,button,avatar,formatListen,request,notice,shell
    let formParent=own;
    if(mine){
     const row=node('div',null,own);row.className='v1-track';trackInfo(row,mine);formatListen(row,mine);
-    if(canEdit){formParent=node('details',null,own);node('summary','Morceau enregistré · Modifier',formParent)}
+    if(canEdit){formParent=node('details',null,own);formParent.open=!!editing;node('summary','Morceau enregistré · Modifier',formParent)}
    }
    if(!mine||canEdit){
     const form=node('form',null,formParent);form.className='v1-track-form';
@@ -251,15 +277,15 @@ export function createV1UI({node,button,avatar,formatListen,request,notice,shell
   }else if(d.phase==='play'){
    draft={key,rank:d.myBallot.ranking||[],guesses:d.myBallot.guesses||{}};
    store.save('vote:'+key,draft);
-   node('h1',d.mode==='mystery'?'Bulletin enregistré':'Classement enregistré',panel);para('Les résultats apparaîtront automatiquement.',panel);
+   node('h1',(d.mode==='mystery'?'Bulletin ':'Classement ')+(d.sending?'en cours d’envoi':'enregistré'),panel);para('Les résultats apparaîtront automatiquement.',panel);
    const box=card(panel,'v1-wait');
-   textOnly('v1-check','✓',box);node('h2','C’est dans la boîte !',box);
+   textOnly(d.sending?'v1-check v1-sending':'v1-check',d.sending?'…':'✓',box);node('h2',d.sending?'Envoi…':'C’est dans la boîte !',box);
    node('strong',d.voted+'/'+d.total+' joueurs ont validé',box);
    const bar=node('progress',null,box);bar.max=d.total;bar.value=d.voted;bar.setAttribute('aria-label','Joueurs ayant validé');
-   const left=d.total-d.voted;para(left===1?'En attente du dernier joueur…':'En attente de '+left+' joueurs…',box);
+   const left=d.total-d.voted;para(left<1?'Calcul des résultats…':left===1?'En attente du dernier joueur…':'En attente de '+left+' joueurs…',box);
    inline();
    // Withdrawing reopens the ranking; the saved draft keeps the previous order.
-   button(panel,d.mode==='mystery'?'‹ Modifier mon bulletin':'‹ Modifier mon classement',()=>command('unballot'),true).classList.add('v1-back');
+   button(panel,d.mode==='mystery'?'‹ Modifier mon bulletin':'‹ Modifier mon classement',()=>command('unballot',{},{myBallot:null,voted:d.voted-1,voters:(d.voters||[]).filter(x=>x!==me())}),true).classList.add('v1-back');
   }else if(d.phase==='results'){
    node('h1','Les résultats',panel);para('Tous les bulletins ont été enregistrés.',panel);showResults(panel,d);
    const shown='artisong-confetti-'+d.id+':'+d.n;
@@ -268,7 +294,7 @@ export function createV1UI({node,button,avatar,formatListen,request,notice,shell
    if(!d.ended&&d.n!==d.current)button(panel,'Reprendre le salon',async()=>{round=null;await refresh(true)},true);
    home();
   }else{node('h1','Partie interrompue',panel);para('Les résultats des parties terminées restent dans l’historique.',panel);home()}
-  if(!d.ended&&d.n===d.current)button(panel,host?'Fermer le salon':'Quitter le salon',async()=>{if(confirm(host?'Fermer le salon et conserver ses résultats ?':'Quitter ce salon ?')){await rpc(host?'end':'leave',{n:d.n},d.id);await back()}},true).classList.add('v1-back','v1-quit');
+  if(!d.ended&&d.n===d.current)button(panel,host?'Fermer le salon':'Quitter le salon',async()=>{if(confirm(host?'Fermer le salon et conserver ses résultats ?':'Quitter ce salon ?')){await rpc(host?'end':'leave',{n:d.n},d.id);seen.delete(keyOf(d.id));left(d.id);await back()}},true).classList.add('v1-back','v1-quit');
  }
  // Winner celebration; the global reduced-motion rule also stops the animation.
  function confetti(){
@@ -304,7 +330,7 @@ export function createV1UI({node,button,avatar,formatListen,request,notice,shell
   // A lifted card must not scroll the page under the finger (iOS needs a non-passive listener).
   stack.addEventListener('touchmove',e=>{if(stack.classList.contains('v1-dragging'))e.preventDefault()},{passive:false});
   const draw=(focus)=>{
-   stack.replaceChildren();
+   recycle(stack);stack.replaceChildren();
    const count=Object.keys(draft.guesses).length;
    progress.textContent=(guessMode?count+' / '+others.length+' auteurs associés · ':'')+
     (save()?'Brouillon conservé dans cet onglet.':'Brouillon en mémoire uniquement.');
@@ -313,12 +339,18 @@ export function createV1UI({node,button,avatar,formatListen,request,notice,shell
     const cards=[...stack.querySelectorAll('.v1-vote-card')],rects=cards.map(c=>c.getBoundingClientRect());
     const gap=rects[1]?rects[1].top-rects[0].bottom:0,size=rects[i].height+gap,mid=rects[i].top+rects[i].height/2;
     let to=i;stack.classList.add('v1-dragging');wrap.classList.add('v1-lifted');navigator.vibrate?.(10);
-    const onMove=e=>{
-     const dy=e.clientY-y0;wrap.style.transform=`translateY(${dy}px) scale(1.02)`;
-     to=rects.filter((r,j)=>j!==i&&r.top+r.height/2<mid+dy).length;
-     cards.forEach((c,j)=>{if(j!==i)c.style.transform=j>i&&j<=to?`translateY(${-size}px)`:j<i&&j>=to?`translateY(${size}px)`:''});
+    // At most one update per frame, and the other cards move only when the target place changes.
+    let y=y0,frame=0;
+    const place=()=>{
+     frame=0;
+     const dy=y-y0;wrap.style.transform=`translate3d(0,${dy}px,0) scale(1.02)`;
+     const next=rects.filter((r,j)=>j!==i&&r.top+r.height/2<mid+dy).length;
+     if(next===to)return;to=next;
+     cards.forEach((c,j)=>{if(j!==i)c.style.transform=j>i&&j<=to?`translate3d(0,${-size}px,0)`:j<i&&j>=to?`translate3d(0,${size}px,0)`:''});
     };
+    const onMove=e=>{y=e.clientY;if(!frame)frame=requestAnimationFrame(place)};
     const end=e=>{
+     if(frame){cancelAnimationFrame(frame);if(e.type==='pointerup')place()}
      removeEventListener('pointermove',onMove);removeEventListener('pointerup',end);removeEventListener('pointercancel',end);
      stack.classList.remove('v1-dragging');
      if(e.type==='pointerup'&&to!==i)move(i,to);else{cards.forEach(c=>c.style.transform='');wrap.classList.remove('v1-lifted')}
@@ -356,7 +388,8 @@ export function createV1UI({node,button,avatar,formatListen,request,notice,shell
      }
     }
    }
-   const send=button(stack,d.mode==='classic'?'Enregistrer mon classement':'Enregistrer mon bulletin',()=>command('ballot',{ranking:rankMode?draft.rank:[],guesses:guessMode?draft.guesses:{},versions:Object.fromEntries(others.map(t=>[t.id,t.revision]))}));
+   const send=button(stack,d.mode==='classic'?'Enregistrer mon classement':'Enregistrer mon bulletin',()=>command('ballot',{ranking:rankMode?draft.rank:[],guesses:guessMode?draft.guesses:{},versions:Object.fromEntries(others.map(t=>[t.id,t.revision]))},
+    {myBallot:{ranking:rankMode?[...draft.rank]:[],guesses:guessMode?{...draft.guesses}:{}},voted:d.voted+1,voters:[...(d.voters||[]),me()]}));
    send.disabled=d.submitted!==d.total||(guessMode&&Object.keys(draft.guesses).length<others.length);
    if(d.submitted!==d.total)para('Tu pourras valider quand tous les morceaux seront proposés.',stack);
   };

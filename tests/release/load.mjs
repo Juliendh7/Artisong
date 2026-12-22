@@ -94,8 +94,8 @@ async function run(size,ip){
    assert.equal(state.results.scores.length,10);
    assert.equal(state.results.scores.reduce((a,b)=>a+b.total,0),150);
   });
-  await until(()=>players.every(p=>p.signals>=22));
-  assert.ok(players.every(p=>p.signals===22),'unexpected cross-room or duplicate events');
+  await until(()=>players.every(p=>p.signals>=32));
+  assert.ok(players.every(p=>p.signals===32),'unexpected cross-room or duplicate events');
   assert.equal(peak,size);
   assert.deepEqual(api.problems,[]);
   timings.sort((a,b)=>a-b);

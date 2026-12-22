@@ -13,7 +13,12 @@ export async function makeTestDb(){
   await tx.query("select set_config('request.jwt.claim.sub',$1,true)",[user.id]);
   return (await tx.query('select public.artisong_game_v1($1,$2,$3) as data',[cmd,room,JSON.stringify(payload)])).rows[0].data;
  });
- return {db,rpc};
+ const call=(user,name,args)=>db.transaction(async tx=>{
+  await tx.exec('set local role authenticated');
+  await tx.query("select set_config('request.jwt.claim.sub',$1,true)",[user.id]);
+  return (await tx.query('select public.'+name+'('+args.map((_,i)=>'$'+(i+1)).join(',')+') as data',args.map(a=>a&&typeof a==='object'?JSON.stringify(a):a))).rows[0].data;
+ });
+ return {db,rpc,call};
 }
 async function run(){
  const {db,rpc}=await makeTestDb();
@@ -80,6 +85,7 @@ async function run(){
   await db.exec(await readFile(new URL('../database/v12-invite-code.sql',import.meta.url),'utf8'));
   await db.exec(await readFile(new URL('../database/v13-secret-proposals.sql',import.meta.url),'utf8'));
   await db.exec(await readFile(new URL('../database/v15.sql',import.meta.url),'utf8'));
+  await db.exec(await readFile(new URL('../database/v19.sql',import.meta.url),'utf8'));
   console.log('Migration réexécutable');
  }finally{await db.close()}
 }
@@ -101,4 +107,5 @@ export async function installGame(db){
  await db.exec(await readFile(new URL('../database/v12-invite-code.sql',import.meta.url),'utf8'));
   await db.exec(await readFile(new URL('../database/v13-secret-proposals.sql',import.meta.url),'utf8'));
   await db.exec(await readFile(new URL('../database/v15.sql',import.meta.url),'utf8'));
+  await db.exec(await readFile(new URL('../database/v19.sql',import.meta.url),'utf8'));
 }

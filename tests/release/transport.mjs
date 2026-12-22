@@ -46,11 +46,17 @@ export async function transport(pool){
     const ok=await tx(pool,null,async c=>(await c.query('select public.artisong_limit($1,$2,$3) ok',[args.proof,args.category,args.fingerprint])).rows[0].ok);
     return Response.json(ok);
    }
-   assert.equal(path.pathname,'/rest/v1/rpc/artisong_game_v1');
+   const fn=path.pathname.replace('/rest/v1/rpc/','');
+   assert.ok(['artisong_game_v1','artisong_act_v1','artisong_enrich_v1'].includes(fn));
    const id=users.get(options.headers.Authorization.slice(7));
    assert.ok(id);
    // No reservations or music provider traffic during a load run.
    if(args.cmd==='catalogue')return Response.json({allowed:false});
+   if(fn==='artisong_enrich_v1'){
+    if(args.payload.step==='reserve')return Response.json({allowed:false,retry:false});
+    return Response.json(await tx(pool,id,async c=>(await c.query('select public.artisong_enrich_v1($1,$2) as data',[args.room,args.payload])).rows[0].data));
+   }
+   if(fn==='artisong_act_v1')return Response.json(await tx(pool,id,async c=>(await c.query('select public.artisong_act_v1($1,$2,$3) as data',[args.cmd,args.room,args.payload])).rows[0].data));
    return Response.json(await tx(pool,id,c=>game(c,args.cmd,args.room,args.payload)));
   }catch(e){
    if(!['42501','22023'].includes(e.code))problems.push(e);

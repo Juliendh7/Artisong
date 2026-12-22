@@ -7,7 +7,8 @@ import music from '../api/v04-music.js';
 import cover from '../api/v05-cover.js';
 import recovery from '../api/v092-recover.js';
 
-for(const [name,app] of Object.entries({session,game,music,cover,recovery})){
+process.env.VERCEL='1';
+for(const [index,[name,app]] of Object.entries({session,game,music,cover,recovery}).entries()){
  test(name+' enforces same-origin JSON and shared quotas before dispatch',async t=>{
   process.env.ARTISONG_SUPABASE_URL='https://testartisong.supabase.co';
   process.env.ARTISONG_SUPABASE_PUBLISHABLE_KEY='sb_publishable_test_key';
@@ -17,8 +18,8 @@ for(const [name,app] of Object.entries({session,game,music,cover,recovery})){
   await once(server,'listening');
   const host='127.0.0.1:'+server.address().port;
   const local=fetch;
-  const call=(origin='https://'+host,body='{"op":"bootstrap","cmd":"list"}')=>
-   local('http://'+host,{method:'POST',headers:{origin,'content-type':'application/json','x-vercel-forwarded-for':'192.0.2.1'},body});
+  const call=(origin='https://'+host,body='{"op":"bootstrap","cmd":"list"}',ip='192.0.2.'+(index+1))=>
+   local('http://'+host,{method:'POST',headers:{origin,'content-type':'application/json','x-vercel-forwarded-for':ip},body});
   let allow=false;
   const mock=t.mock.method(globalThis,'fetch',async(url,options)=>{
    assert.match(url,/\/rpc\/artisong_limit$/);
@@ -36,7 +37,10 @@ for(const [name,app] of Object.entries({session,game,music,cover,recovery})){
   assert.ok(+blocked.headers.get('retry-after')>0);
   assert.equal(blocked.headers.get('access-control-allow-origin'),null);
   allow=true;
-  const normal=await call();
+  // The spent minute is remembered: same answer, no extra database call. Other addresses still play.
+  assert.equal((await call()).status,429);
+  assert.equal(mock.mock.callCount(),1);
+  const normal=await call(undefined,undefined,'198.51.100.'+(index+1));
   assert.equal(normal.status,({session:200,game:401,music:401,cover:400,recovery:400})[name]);
   assert.equal(mock.mock.callCount(),2);
  });

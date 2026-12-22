@@ -17,6 +17,19 @@ export function memory(user, storage=()=>window.sessionStorage, now=Date.now){
  return {save,load,clear};
 }
 
+// Room to reopen after a reload, before the identity is known. The server checks access again.
+export function savedRoom(storage=()=>window.sessionStorage,now=Date.now){
+ try{
+  const store=storage();
+  for(let i=0;i<store.length;i++){
+   const key=store.key(i);if(!/^artisong-16:[0-9a-f-]{36}:room$/i.test(key))continue;
+   const row=JSON.parse(store.getItem(key));
+   if(row&&row.at<=now()&&now()-row.at<86400000&&/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(row.data))return row.data;
+  }
+ }catch{}
+ return null;
+}
+
 export function reconcile(saved,tracks,players){
  const valid=new Set(tracks.map(t=>t.id)),available=new Set(players.map(p=>p.id));
  const preferred=Array.isArray(saved?.rank)?saved.rank:[];

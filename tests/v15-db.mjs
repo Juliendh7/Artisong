@@ -41,7 +41,7 @@ try{
  await db.exec('begin;'+await migration('v13-secret-proposals')+await migration('v15-rollback')+'commit;');
  assert.equal((await list({})).rooms.length,251);
  console.log('251 salons, EXPLAIN ANALYZE (ms), V1.4 / V1.5',await bench('home'),after);
- await db.exec(await migration('v15'));
+ await db.exec(await migration('v15'));await db.exec(await migration('v19'));
  assert.deepEqual(await rpc(people[0],'create',null,create),first);
  console.log('Paging, isolation, retry, quota, rollback & reapply OK');
 }finally{await db.close()}
