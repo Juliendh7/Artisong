@@ -20,6 +20,7 @@ export async function makeTestDb(){
  await db.exec(await readFile(new URL('../database/v11-unballot.sql',import.meta.url),'utf8'));
  await db.exec(await readFile(new URL('../database/v12-invite-code.sql',import.meta.url),'utf8'));
   await db.exec(await readFile(new URL('../database/v13-secret-proposals.sql',import.meta.url),'utf8'));
+  await db.exec(await readFile(new URL('../database/v15.sql',import.meta.url),'utf8'));
  for(const p of people)await db.query('insert into public.artisong_profiles(id,name,platform) values($1,$2,$3)',[p.id,p.name,p.platform]);
  const rpc=(user,cmd,room=null,payload={})=>db.transaction(async tx=>{
   await tx.exec('set local role authenticated');
@@ -92,6 +93,7 @@ async function run(){
   await db.exec(await readFile(new URL('../database/v11-unballot.sql',import.meta.url),'utf8'));
   await db.exec(await readFile(new URL('../database/v12-invite-code.sql',import.meta.url),'utf8'));
   await db.exec(await readFile(new URL('../database/v13-secret-proposals.sql',import.meta.url),'utf8'));
+  await db.exec(await readFile(new URL('../database/v15.sql',import.meta.url),'utf8'));
   console.log('Migration réexécutable');
  }finally{await db.close()}
 }

@@ -2,7 +2,9 @@ import {resolveCatalogue} from '../lib/music-resolver.js';
 import {sameOrigin,body,required,config,noStore,safeError} from '../lib/supabase.js';
 import {fail} from '../lib/music.js';
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-export default async function(req,res){
+import {api} from '../lib/http.js';
+export default api('v04-music',handler);
+export async function handler(req,res){
 noStore(res);
 try{
 if(req.method!=='POST')throw fail(405,'Méthode interdite');

@@ -22,7 +22,9 @@ function coverFor(title,artist){
   return work;
 }
 
-export default async function(req,res){
+import {api} from '../lib/http.js';
+export default api('v05-cover',handler);
+export async function handler(req,res){
   noStore(res);
   try{
     if(req.method!=='POST')throw fail(405,'Méthode interdite');

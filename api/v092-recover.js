@@ -1,7 +1,9 @@
 import {sameOrigin,body,required,identity,sb,uuid,noStore,safeError} from '../lib/supabase.js';
 import {resolveCatalogue} from '../lib/music-resolver.js';
 import {fail} from '../lib/music.js';
-export default async function(req,res){noStore(res);try{
+import {api} from '../lib/http.js';
+export default api('v092-recover',handler);
+export async function handler(req,res){noStore(res);try{
  if(req.method!=='POST')throw fail(405,'Méthode interdite');sameOrigin(req);const {id}=body(req);if(!uuid.test(id||''))throw fail(400,'Morceau invalide');
  const a=await required(req,res),u=await identity(a);
  const tracks=await sb('/rest/v1/artisong_tracks?select=id,user_id,title,artist,revision,links&id=eq.'+id,'GET',undefined,a.access);

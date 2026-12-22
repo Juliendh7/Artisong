@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import endpoint from '../api/v1-game.js';
+import {handler as endpoint} from '../api/v1-game.js';
 
 process.env.ARTISONG_SUPABASE_URL='https://testartisong.supabase.co';
 process.env.ARTISONG_SUPABASE_PUBLISHABLE_KEY='sb_publishable_test_key';

@@ -24,7 +24,10 @@ test('Deezer gives the cover and link first; MusicLink starts from the Deezer tr
   assert.equal(u.host==='api.musiclink.one'?u.searchParams.get('platform')+':'+u.searchParams.get('q'):'deezer:42','deezer:42');
   return new Response(JSON.stringify(body),{status:200,headers:{'content-type':'application/json'}});
  });
- const r=await resolveMetadata('italia','Jul','key');
+ const load=()=>resolveMetadata('italia','Jul','key');
+ const [r,other]=await Promise.all([load(),load()]);
+ assert.deepEqual(other,r);assert.deepEqual(await load(),r);
+ assert.equal(seen.filter(x=>x.startsWith('api.musiclink.one')).length,1);
  assert.deepEqual(r,{links:{spotify:'https://open.spotify.com/track/abc',deezer:'https://www.deezer.com/track/42'},cover:'https://cdn-images.dzcdn.net/images/cover/x/250x250.jpg',genre:'Rap/Hip Hop'});
  assert.ok(!seen.some(x=>x.startsWith('itunes')));
 });

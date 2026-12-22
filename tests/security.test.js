@@ -2,9 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {execFileSync} from 'node:child_process';
 import {readFileSync} from 'node:fs';
-import session from '../api/session.js';
-import resolve from '../api/v04-music.js';
-import cover from '../api/v05-cover.js';
+import {handler as session} from '../api/session.js';
+import {handler as resolve} from '../api/v04-music.js';
+import {handler as cover} from '../api/v05-cover.js';
 import oldSearch from '../api/search.js';
 import oldResolve from '../api/resolve.js';
 
@@ -169,7 +169,7 @@ test('profile avatar accepts bounded JPEG only, never remote URLs or SVG',async 
  for(const bad of ['https://example.com/a.jpg','data:image/svg+xml;base64,aaaa','data:image/jpeg;base64,/9j/'+'A'.repeat(12000)])assert.equal((await callProfile(bad)).statusCode,400);
 });
 test('historical recovery is owner-only, reserves quota and stores verified links without editing votes',async t=>{
- const {default:recover}=await import('../api/v092-recover.js');let owner=id,reserved=false,stored=false;
+ const {handler:recover}=await import('../api/v092-recover.js');let owner=id,reserved=false,stored=false;
  mock(t,async(u,o)=>{const s=String(u);
  if(s.endsWith('/auth/v1/user'))return json({id});
  if(s.includes('/artisong_tracks?'))return json([{id,user_id:owner,title:'Playground Love (with Gordon Tracks)',artist:'Air, Gordon Tracks',revision:1,links:{}}]);

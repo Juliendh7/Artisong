@@ -26,6 +26,7 @@ export function createV1UI({node,button,avatar,formatListen,request,notice,shell
   return open(room,null,fresh);
  }
  function create(){
+  const attempts=new Map();
   active=true;view='create';id=null;round=null;shell();
   const panel=node('section',null,app);panel.className='v1-panel';
   button(panel,'‹ Retour à l’accueil',back,true).classList.add('v1-back');
@@ -43,7 +44,9 @@ export function createV1UI({node,button,avatar,formatListen,request,notice,shell
    const title=await askText({title:'Nouveau salon',description:'Donne un nom à ton salon musical.',label:'Nom du salon',submit:'Créer le salon',name:'plus'});
    if(!title)return;
    const mode=modes.querySelector('input:checked')?.value||'classic';
-   const result=await rpc('create',{title,mode},null);await open(result.id,null,result);
+   const key=JSON.stringify([title,mode]);
+   if(!attempts.has(key))attempts.set(key,crypto.randomUUID());
+   const result=await rpc('create',{title,mode,requestId:attempts.get(key)},null);await open(result.id,null,result);
   });
  }
  // fresh: the room state an action already returned, so no extra request is needed.
@@ -56,8 +59,9 @@ export function createV1UI({node,button,avatar,formatListen,request,notice,shell
   const sig=JSON.stringify(data);
   if(force||sig!==last){
    if(!force&&(app.querySelector('.v1-track-form:focus-within')||app.querySelector('.v1-dragging')))return;
-   last=sig;render(data);
+   last=sig;render(data);return true;
   }
+  return false;
  }
  function titleIcon(p,name,text){const h=node('h3',text,p);h.prepend(designIcon(name));return h}
  function genres(p,list){
