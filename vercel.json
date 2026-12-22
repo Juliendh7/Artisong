@@ -3,7 +3,8 @@
   "framework": null,
   "outputDirectory": "public",
   "functions": {
-    "api/*.js": {
+    "api/room-events.js": {"maxDuration": 260},
+    "api/{session,search,resolve,app-icon,v04-music,v05-cover,v092-recover,v1-game}.js": {
       "maxDuration": 45
     }
   },

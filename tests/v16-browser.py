@@ -15,6 +15,7 @@ with sync_playwright() as pw:
     def click(p,name):
         p.get_by_role('button',name=name,exact=True).first.click()
     def wake(p):
+        if os.getenv("TEST_REALTIME")=="1": return
         p.evaluate("window.dispatchEvent(new Event('focus'))")
     def rpc(cmd,payload):
         return a.request.post(base+'/api/v1-game',data=dict(cmd=cmd,room=None,payload=payload)).json()['data']

@@ -9,6 +9,7 @@ const titleOf=(p,id)=>p.people.find(x=>x.id===id)?.name||'Participant';
 const formatPoints=n=>n+' '+(n===1?'pt':'pts');
 const coverURL=value=>{try{const u=new URL(value);return u.protocol==='https:'&&(u.hostname.endsWith('.mzstatic.com')||u.hostname.endsWith('.dzcdn.net'))&&!u.username&&!u.password&&!u.port?u.href:null}catch{return null}};
 export function createV1UI({node,button,avatar,formatListen,request,notice,shell,onHome,app,askText,me,canRender}){
+ let watch=false;
  let lastScreen='',id=null,round=null,last='',active=false,draft={key:'',rank:[],guesses:{}},view='home',revision=0;
  const store=memory(me);
  const resume=async()=>{
@@ -27,10 +28,10 @@ export function createV1UI({node,button,avatar,formatListen,request,notice,shell
  const para=(txt,p)=>node('p',txt,p);
  const person=(p,obj)=>avatar(p,obj?.name||'?',obj?.avatar);
  const back=async()=>{stop();await onHome()};
- const stop=()=>{store.clear('room');active=false;id=null;round=null;view='home';last='';revision++};
+ const stop=()=>{watch=false;store.clear('room');active=false;id=null;round=null;view='home';last='';revision++};
  const card=(p,cls='')=>{const el=node('div',null,p);el.className='glass-card '+cls;return el};
  function open(idToOpen,n=null,fresh=null){
-  revision++;id=idToOpen;round=n;active=true;view='game';last='';return refresh(true,fresh);
+  watch=false;revision++;id=idToOpen;round=n;active=true;view='game';last='';return refresh(true,fresh);
  }
  async function join(room){
   const fresh=await rpc('join',{},room);
@@ -80,7 +81,8 @@ export function createV1UI({node,button,avatar,formatListen,request,notice,shell
   if(force||sig!==last){
    if(!force&&(app.querySelector('.v1-track-form:focus-within')||app.querySelector('.v1-dragging')))return;
    render(data);last=sig;
-   if(!round&&!data.ended&&!data.away)store.save('room',target);
+   watch=!round&&!data.ended&&!data.away;
+   if(watch)store.save('room',target);
    else store.clear('room');
    return true;
   }
@@ -401,5 +403,5 @@ export function createV1UI({node,button,avatar,formatListen,request,notice,shell
    }
   }
  }
- return {get active(){return active},get live(){return active&&view==='game'&&!!id&&!round},resume,stop,create,join,open,homeRooms,genres,recent,refresh};
+ return {get active(){return active},get live(){return active&&watch&&view==='game'&&!!id&&!round},get room(){return watch?id:null},resume,stop,create,join,open,homeRooms,genres,recent,refresh};
 }
