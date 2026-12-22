@@ -1,3 +1,4 @@
+import {memory,reconcile} from './continuity.js?v=160';
 import {designIcon} from './v1-home.js';
 
 export const modeLabels={classic:'Classique',mystery:'Mystère',mixed:'Mixte'};
@@ -9,16 +10,27 @@ const formatPoints=n=>n+' '+(n===1?'pt':'pts');
 const coverURL=value=>{try{const u=new URL(value);return u.protocol==='https:'&&(u.hostname.endsWith('.mzstatic.com')||u.hostname.endsWith('.dzcdn.net'))&&!u.username&&!u.password&&!u.port?u.href:null}catch{return null}};
 export function createV1UI({node,button,avatar,formatListen,request,notice,shell,onHome,app,askText,me,canRender}){
  let lastScreen='',id=null,round=null,last='',active=false,draft={key:'',rank:[],guesses:{}},view='home',revision=0;
+ const store=memory(me);
+ const resume=async()=>{
+  const target=store.load('room');
+  if(typeof target!=='string'||!/^([a-f0-9]{8})(-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(target))return false;
+  try{await open(target);return true}
+  catch(e){
+   if([400,403,404].includes(e.status)){stop();return false}
+   active=false;view='home';id=null;revision++;
+   throw e;
+  }
+ };
  const rpc=(cmd,payload={},target=id)=>request(cmd,target,payload);
  const localButton=(p,t,act)=>{const b=node('button',t,p);b.type='button';b.className='secondary';b.onclick=act;return b};
  const textOnly=(cls,txt,p)=>{const a=node('span',txt,p);a.className=cls;return a};
  const para=(txt,p)=>node('p',txt,p);
  const person=(p,obj)=>avatar(p,obj?.name||'?',obj?.avatar);
  const back=async()=>{stop();await onHome()};
- const stop=()=>{active=false;id=null;round=null;view='home';last='';revision++};
+ const stop=()=>{store.clear('room');active=false;id=null;round=null;view='home';last='';revision++};
  const card=(p,cls='')=>{const el=node('div',null,p);el.className='glass-card '+cls;return el};
  function open(idToOpen,n=null,fresh=null){
-  id=idToOpen;round=n;active=true;view='game';last='';return refresh(true,fresh);
+  revision++;id=idToOpen;round=n;active=true;view='game';last='';return refresh(true,fresh);
  }
  async function join(room){
   const fresh=await rpc('join',{},room);
@@ -52,14 +64,25 @@ export function createV1UI({node,button,avatar,formatListen,request,notice,shell
  // fresh: the room state an action already returned, so no extra request is needed.
  async function refresh(force=false,fresh=null){
   if(view!=='game'||!id)return;
-  const generation=revision,target=id;
+  const generation=++revision,target=id;
   const payload=round?{n:round}:{};
-  const data=fresh?.phase&&fresh.id===target&&!round?fresh:await rpc('get',payload,target);
+  let data;
+  try{data=fresh?.phase&&fresh.id===target&&!round?fresh:await rpc('get',payload,target)}
+  catch(e){
+   if(generation!==revision||id!==target)return;
+   if(!force&&[403,404].includes(e.status)){
+    await back();notice('Ce salon n’est plus accessible.');return;
+   }
+   throw e;
+  }
   if(generation!==revision||id!==target||(!force&&!canRender()))return;
   const sig=JSON.stringify(data);
   if(force||sig!==last){
    if(!force&&(app.querySelector('.v1-track-form:focus-within')||app.querySelector('.v1-dragging')))return;
-   last=sig;render(data);return true;
+   render(data);last=sig;
+   if(!round&&!data.ended&&!data.away)store.save('room',target);
+   else store.clear('room');
+   return true;
   }
   return false;
  }
@@ -139,7 +162,19 @@ export function createV1UI({node,button,avatar,formatListen,request,notice,shell
  function render(d){
   shell();
   const host=d.host===me(),voted=new Set(d.voters||[]);
-  const command=async(cmd,payload={})=>{const fresh=await rpc(cmd,{...payload,n:d.n},d.id);round=null;await refresh(true,fresh)};
+  const key=d.id+':'+d.n,proposal='song:'+key;
+  const command=async(cmd,payload={})=>{
+   const generation=++revision;
+   const fresh=await rpc(cmd,{...payload,n:d.n},d.id);
+   if(cmd==='submit')store.clear(proposal);
+   if(id!==d.id||generation!==revision)return;
+   round=null;
+   await refresh(true,fresh);
+  };
+  if(d.phase==='results'||d.phase==='interrupted'||d.ended||d.away){
+   store.clear(proposal);store.clear('vote:'+key);
+   if(draft.key===key)draft={key:'',rank:[],guesses:{}};
+  }
   const board=d.phase==='results'||(d.phase==='play'&&!!d.myBallot);
   app.classList.add('v1-with-aside');
   const screen=d.id+':'+d.n+':'+d.phase+':'+board;if(screen!==lastScreen){lastScreen=screen;app.classList.add('screen-enter')}
@@ -166,13 +201,14 @@ export function createV1UI({node,button,avatar,formatListen,request,notice,shell
    home();
   }else if(d.phase==='play'&&!board){
    node('h1','Partie '+d.n+' · '+modeLabels[d.mode],panel);
-   if(!d.player){para('La partie est déjà lancée. Tu pourras participer à la prochaine.',panel);return}
+   if(!d.player){para('La partie est déjà lancée. Tu pourras participer à la prochaine.',panel);home();return}
    para(d.submitted+'/'+d.total+' morceaux proposés',panel);
    const bar=node('progress',null,panel);bar.max=d.total;bar.value=d.submitted;bar.setAttribute('aria-label','Morceaux proposés');
    const mine=d.tracks.find(t=>t.mine);
    const secret=d.mode==='mystery'||d.mode==='mixed';
    const waiting=secret&&d.submitted<d.total;
    const canEdit=!d.voted&&(!secret||waiting);
+   if(!canEdit)store.clear(proposal);
    const own=card(panel,'v1-own');
    textOnly('v1-eyebrow','Ta proposition',own);
    let formParent=own;
@@ -184,6 +220,20 @@ export function createV1UI({node,button,avatar,formatListen,request,notice,shell
     const form=node('form',null,formParent);form.className='v1-track-form';
     const make=(label,value)=>{const l=node('label',label,form),i=node('input',null,l);i.required=true;i.maxLength=160;i.value=value||'';return i};
     const title=make('Titre',mine?.title),artist=make('Artiste',mine?.artist);
+    const saved=store.load(proposal),version=mine?.revision||0;
+    const hint=node('small',null,form);hint.className='draft-hint';hint.setAttribute('role','status');
+    if(saved?.version===version&&typeof saved.title==='string'&&typeof saved.artist==='string'){
+     title.value=saved.title;artist.value=saved.artist;
+     if(mine)formParent.open=true;
+     hint.textContent='Brouillon retrouvé dans cet onglet.';
+    }else store.clear(proposal);
+    form.oninput=()=>{
+     if(title.value===(mine?.title||'')&&artist.value===(mine?.artist||'')){
+      store.clear(proposal);hint.textContent='';return;
+     }
+     hint.textContent=store.save(proposal,{title:title.value,artist:artist.value,version})
+      ?'Brouillon conservé dans cet onglet.':'Sauvegarde locale indisponible.';
+    };
     const submit=button(form,mine?'Enregistrer la modification':'Proposer mon morceau',async()=>{if(!form.reportValidity())return;await command('submit',{title:title.value.trim(),artist:artist.value.trim(),replace:!!mine})});
     submit.type='submit';form.onsubmit=e=>{e.preventDefault();if(e.submitter!==submit)submit.click()};
    }
@@ -197,6 +247,8 @@ export function createV1UI({node,button,avatar,formatListen,request,notice,shell
    }else showBallot(panel,d,command);
    home();
   }else if(d.phase==='play'){
+   draft={key,rank:d.myBallot.ranking||[],guesses:d.myBallot.guesses||{}};
+   store.save('vote:'+key,draft);
    node('h1',d.mode==='mystery'?'Bulletin enregistré':'Classement enregistré',panel);para('Les résultats apparaîtront automatiquement.',panel);
    const box=card(panel,'v1-wait');
    textOnly('v1-check','✓',box);node('h2','C’est dans la boîte !',box);
@@ -209,7 +261,7 @@ export function createV1UI({node,button,avatar,formatListen,request,notice,shell
   }else if(d.phase==='results'){
    node('h1','Les résultats',panel);para('Tous les bulletins ont été enregistrés.',panel);showResults(panel,d);
    const shown='artisong-confetti-'+d.id+':'+d.n;
-   if(d.results?.scores?.some(s=>s.rank===1&&s.player===me())&&!sessionStorage.getItem(shown)){try{sessionStorage.setItem(shown,'1')}catch{}confetti()}
+   if(d.results?.scores?.some(s=>s.rank===1&&s.player===me())&&!store.load(shown)){store.save(shown,true);confetti()}
    if(!d.ended&&host&&d.n===d.current)button(panel,'Lancer la partie suivante',()=>command('next'));
    if(!d.ended&&d.n!==d.current)button(panel,'Reprendre le salon',async()=>{round=null;await refresh(true)},true);
    home();
@@ -233,26 +285,28 @@ export function createV1UI({node,button,avatar,formatListen,request,notice,shell
    node('small',x.id===d.host?(x.id===me()?'Hôte · toi':'Hôte'):x.id===me()?'Toi':'Participant',copy);
    const [label,state]=d.phase==='lobby'?['Prêt','ready']:d.phase==='results'||voted.has(x.id)?['Validé','done']:['En écoute','listening'];
    const end=node('div',null,row);end.className='v1-person-end';textOnly('v1-status '+state,'● '+label,end);
-   if(canRemove&&x.id!==me())localButton(end,'Retirer',async()=>{if(confirm('Retirer '+x.name+(d.phase==='lobby'?' de ce salon ? Le lien reste utilisable.':' de cette partie ?')))await command('exclude',{player:x.id})}).setAttribute('aria-label','Retirer '+x.name);
+   if(canRemove&&x.id!==me())button(end,'Retirer',async()=>{if(confirm('Retirer '+x.name+(d.phase==='lobby'?' de ce salon ? Le lien reste utilisable.':' de cette partie ?')))await command('exclude',{player:x.id})},true).setAttribute('aria-label','Retirer '+x.name);
   }
  }
  function showBallot(panel,d,command){
   const rankMode=d.mode!=='mystery',guessMode=d.mode!=='classic',others=d.tracks.filter(t=>!t.mine);
   if(!others.length||(guessMode&&d.submitted!==d.total))return;
-  const key=d.id+':'+d.n;const ids=new Set(others.map(t=>t.id)), candidates=d.people.filter(x=>x.id!==me());
-  if(draft.key!==key){let saved;try{saved=JSON.parse(sessionStorage.getItem('artisong-v1-'+key)||'null')}catch{}draft={key,rank:Array.isArray(saved?.rank)?saved.rank:[],guesses:saved?.guesses&&typeof saved.guesses==='object'?saved.guesses:{}}}
-  draft.rank=draft.rank.filter(t=>ids.has(t));for(const t of others)if(!draft.rank.includes(t.id))draft.rank.push(t.id);
-  const candidateIds=new Set(candidates.map(x=>x.id));
-  for(const [track,author] of Object.entries(draft.guesses))if(!ids.has(track)||!candidateIds.has(author))delete draft.guesses[track];
-  const save=()=>{try{sessionStorage.setItem('artisong-v1-'+key,JSON.stringify(draft))}catch{}};
+  const key=d.id+':'+d.n,candidates=d.people.filter(x=>x.id!==me());
+  const saved=draft.key===key?draft:store.load('vote:'+key);
+  draft={key,...reconcile(saved,others,candidates)};
+  const save=()=>store.save('vote:'+key,draft);
   node('h2',rankMode?'Ton classement':'Qui a proposé quoi ?',panel);
   para(guessMode?(rankMode?'Classe les morceaux et attribue un auteur unique à chacun.':'Associe un seul joueur à chaque morceau. Ton morceau n’est pas dans la liste.'):'Glisse les morceaux du meilleur au moins bon.',panel);
+  const progress=node('small',null,panel);progress.className='draft-hint';progress.setAttribute('role','status');
   const stack=node('div',null,panel);stack.className=rankMode?'v1-ballot v1-rankable':'v1-ballot';
   // A lifted card must not scroll the page under the finger (iOS needs a non-passive listener).
   stack.addEventListener('touchmove',e=>{if(stack.classList.contains('v1-dragging'))e.preventDefault()},{passive:false});
   const draw=(focus)=>{
    stack.replaceChildren();
-   const move=(from,to,keep)=>{if(to<0||to>=draft.rank.length||from===to)return;draft.rank.splice(to,0,...draft.rank.splice(from,1));save();draw(keep?draft.rank[to]:null)};
+   const count=Object.keys(draft.guesses).length;
+   progress.textContent=(guessMode?count+' / '+others.length+' auteurs associés · ':'')+
+    (save()?'Brouillon conservé dans cet onglet.':'Brouillon en mémoire uniquement.');
+   const move=(from,to,keep)=>{if(to<0||to>=draft.rank.length||from===to)return;draft.rank.splice(to,0,...draft.rank.splice(from,1));draw(keep?draft.rank[to]:null)};
    const drag=(wrap,i,y0)=>{
     const cards=[...stack.querySelectorAll('.v1-vote-card')],rects=cards.map(c=>c.getBoundingClientRect());
     const gap=rects[1]?rects[1].top-rects[0].bottom:0,size=rects[i].height+gap,mid=rects[i].top+rects[i].height/2;
@@ -296,7 +350,7 @@ export function createV1UI({node,button,avatar,formatListen,request,notice,shell
      for(const p of candidates){
       const chosen=draft.guesses[id]===p.id;
       const used=!chosen&&Object.values(draft.guesses).includes(p.id);
-      const b=localButton(picks,p.name,()=>{if(chosen)delete draft.guesses[id];else draft.guesses[id]=p.id;save();draw()});b.prepend(person(b,p));b.setAttribute('aria-pressed',String(chosen));b.setAttribute('aria-label',p.name+(used?' · déjà choisi':''));b.disabled=used;if(used)node('small','déjà choisi',b);
+      const b=localButton(picks,p.name,()=>{if(chosen)delete draft.guesses[id];else draft.guesses[id]=p.id;draw()});b.prepend(person(b,p));b.setAttribute('aria-pressed',String(chosen));b.setAttribute('aria-label',p.name+(used?' · déjà choisi':''));b.disabled=used;if(used)node('small','déjà choisi',b);
      }
     }
    }
@@ -320,10 +374,13 @@ export function createV1UI({node,button,avatar,formatListen,request,notice,shell
   if(d.mode!=='mystery'){
    const scoresMusic=[...scores].sort((a,b)=>b.music-a.music);
    const music=card(sections,'v1-result-card');title(music,d.mode==='classic'?'Classement final':'Classement musical');
+   if(d.mode==='classic')music.classList.add('v1-final');
    for(const s of scoresMusic){
     const song=d.tracks.find(t=>t.author===s.player);if(!song)continue;
     const row=node('div',null,music);row.className='v1-result-row '+(s.player===me()?'self':'');
-    textOnly('v1-rank',String(1+scoresMusic.findIndex(x=>x.music===s.music)),row);
+    const place=1+scoresMusic.findIndex(x=>x.music===s.music);
+    if(d.mode==='classic'&&place<=3)row.dataset.rank=place;
+    textOnly('v1-rank',String(place),row);
     trackInfo(row,song,s.player===me()?'Toi':titleOf(d,s.player));textOnly('v1-score',formatPoints(s.music),row);
    }
   }
@@ -336,12 +393,13 @@ export function createV1UI({node,button,avatar,formatListen,request,notice,shell
     for(const id of found){const p=d.people.find(x=>x.id===id);person(hits,p).title=(p?.name||'Participant')+' a trouvé'}
     if(!found.length)node('small','Personne n’a trouvé',hits);
    }
-   const final=card(sections,'v1-result-card');title(final,'Classement final');
+   const final=card(sections,'v1-result-card v1-final');title(final,'Classement final');
    for(const s of scores){
     const row=node('div',null,final);row.className='v1-result-row '+(s.player===me()?'self':'');
+    if(s.rank<=3)row.dataset.rank=s.rank;
     textOnly('v1-rank',String(s.rank),row);person(row,d.people.find(p=>p.id===s.player));const who=node('div',null,row);who.className='track-copy';node('strong',s.player===me()?'Toi':titleOf(d,s.player),who);if(d.mode==='mixed')node('small',s.music+' musique + '+s.mystery+' mystère',who);textOnly('v1-score',formatPoints(s.total),row);
    }
   }
  }
- return {get active(){return active},stop,create,join,open,homeRooms,genres,recent,refresh};
+ return {get active(){return active},get live(){return active&&view==='game'&&!!id&&!round},resume,stop,create,join,open,homeRooms,genres,recent,refresh};
 }

@@ -1,6 +1,7 @@
+import {pollDelay} from './continuity.js?v=160';
 import {icon,askText} from './ui-kit.js?v=083';
 import {sameRank,mergeRank,loadDraft,saveDraft,clearDraft} from './rank-draft.js?v=082';
-import {createV1UI} from './v1-game-ui.js?v=150';
+import {createV1UI} from './v1-game-ui.js?v=160';
 import {designIcon,latestFinished,rankTracks,summariseResult} from './v1-home.js';
 const app=document.querySelector('#app'), error=document.querySelector('#error');
 const storage='artisong-v04-auth';
@@ -12,7 +13,7 @@ if(v1Invite&&!roomIdPattern.test(v1Invite))v1Invite=null;
 if(invite&&!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(invite))invite=null;
 const platforms={spotify:'Spotify',apple_music:'Apple Music',deezer:'Deezer',youtube_music:'YouTube Music'};
 const node=(tag,text,parent)=>{const e=document.createElement(tag);if(text!=null)e.textContent=text;if(parent)parent.append(e);return e};
-async function apiCall(path,payload,timeout=20000){const r=await fetch(path,{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload),cache:'no-store',signal:AbortSignal.timeout(timeout)});const d=await r.json().catch(()=>null);if(!r.ok)throw Error(d?.error||('Erreur '+r.status));return d}
+async function apiCall(path,payload,timeout=20000){const r=await fetch(path,{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload),cache:'no-store',signal:AbortSignal.timeout(timeout)});const d=await r.json().catch(()=>null);if(!r.ok)throw Object.assign(Error(d?.error||('Erreur '+r.status)),{status:r.status,retryAfter:Number(r.headers.get('Retry-After'))||0});return d}
 let refreshing;
 async function ensureSession(){if(!auth?.user)throw Error('Connexion requise');if(auth.expires>Date.now()/1000+180)return;if(!refreshing)refreshing=apiCall('/api/session',{op:'bootstrap'}).then(a=>{if(!a.user||a.user.id!==auth.user.id)throw Error('Connexion expirée');auth=a}).finally(()=>refreshing=null);await refreshing}
 async function db(path,method='GET',data){await ensureSession();return (await apiCall('/api/session',{op:'db',path,method,data})).data}
@@ -195,15 +196,33 @@ async function v1Request(cmd,room,payload){
  return (await apiCall('/api/v1-game',{cmd,room,payload},cmd==='submit'?42000:20000)).data;
 }
 const v1=createV1UI({node,button,avatar,formatListen:listen,request:v1Request,notice:t=>{error.textContent=t},shell,onHome:render,app,askText,me:()=>profile?.id,canRender:()=>!busy});
-async function start(){try{let legacy;try{legacy=JSON.parse(localStorage.getItem(storage)||'null')?.refresh_token}catch{}auth=await apiCall('/api/session',{op:'bootstrap',legacy});if(auth?.user){try{localStorage.removeItem(storage)}catch{}const p=await rows('profiles','&id=eq.'+auth.user.id);profile=p[0]||null}else auth=null;if(profile&&v1Invite){try{const target=v1Invite;v1Invite=null;await v1.join(target);return}catch(e){error.textContent=e.message;history.replaceState(null,'',location.pathname)}}if(profile&&invite){try{await join(invite)}catch(e){error.textContent=e.message;invite=null;history.replaceState(null,'',location.pathname)}}await render()}catch(e){error.textContent=e.message;app.replaceChildren();button(app,'Réessayer',start)}}start();
-let pollingV1=false;
-let delay=2000,nextPoll=0;
-const pollV1=async()=>{if(busy||pollingV1||!v1.active||document.hidden||document.activeElement?.matches('input,select,textarea'))return;pollingV1=true;try{
- const changed=await v1.refresh();
- delay=changed===false?Math.min(6000,delay+1000):2000;
- }catch(e){delay=Math.min(60000,delay*2);if(v1.active&&!busy)error.textContent=e.message}
- finally{pollingV1=false;nextPoll=Date.now()+delay}};
-setInterval(()=>{if(Date.now()>=nextPoll)pollV1()},500);
+async function start(){try{error.textContent='';let legacy;try{legacy=JSON.parse(localStorage.getItem(storage)||'null')?.refresh_token}catch{}auth=await apiCall('/api/session',{op:'bootstrap',legacy});if(auth?.user){try{localStorage.removeItem(storage)}catch{}const p=await rows('profiles','&id=eq.'+auth.user.id);profile=p[0]||null}else auth=null;if(profile&&!v1Invite&&!invite&&await v1.resume())return;if(profile&&v1Invite){try{const target=v1Invite;v1Invite=null;await v1.join(target);return}catch(e){v1.stop();error.textContent=e.message;history.replaceState(null,'',location.pathname)}}if(profile&&invite){try{await join(invite)}catch(e){error.textContent=e.message;invite=null;history.replaceState(null,'',location.pathname)}}await render()}catch(e){error.textContent=e.message;app.replaceChildren();button(app,'Réessayer',start)}}
+const sync=document.getElementById('sync');
+let pollingV1=false,delay=2000,nextPoll=0,blockedUntil=0;
+function connection(message=''){
+ sync.hidden=!message;
+ sync.querySelector('span').textContent=message;
+}
+async function pollV1(){
+ if(!v1.live){connection();return}
+ if(busy||pollingV1||Date.now()<blockedUntil||document.hidden||document.activeElement?.matches('input,select,textarea'))return;
+ if(!navigator.onLine){connection('Hors ligne · Reprise automatique au retour du réseau.');return}
+ pollingV1=true;
+ try{
+  delay=pollDelay(delay,await v1.refresh());
+  connection();
+ }catch(e){
+  delay=pollDelay(delay,null,e);
+  if(e.status===429)blockedUntil=Date.now()+delay;
+  if(v1.live&&!busy)connection(e.status===429?'Trop de demandes. Nouvelle tentative automatique.':'Connexion interrompue. Nouvelle tentative automatique.');
+ }finally{pollingV1=false;nextPoll=Date.now()+delay}
+}
+sync.querySelector('button').onclick=pollV1;
+window.addEventListener('offline',()=>{if(v1.live)connection('Hors ligne · Reprise automatique au retour du réseau.')});
+window.addEventListener('online',pollV1);
+setInterval(()=>{if(!v1.live){if(!sync.hidden)connection()}else if(Date.now()>=nextPoll)pollV1()},500);
 const pollScreen=async()=>{if(busy||!active||!profile||document.hidden||dragging||document.activeElement?.matches('input,select,textarea'))return;busy=true;try{const data=await readScreen();if(signature(data)!==snapshot)await render(data)}catch(e){error.textContent=e.message}finally{busy=false}};setInterval(pollScreen,8000);
 // Coming back from sharing the invite link must show who joined at once, not after the next tick.
 for(const [target,type] of [[document,'visibilitychange'],[window,'focus']])target.addEventListener(type,()=>{if(!document.hidden){pollV1();pollScreen()}});
+
+start();
